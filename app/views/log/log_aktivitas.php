@@ -52,22 +52,24 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                         <p class="text-xs text-slate-500 font-medium">Catatan rekam jejak aktivitas staf untuk transparansi dan audit.</p>
                     </div>
                     <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold border border-slate-200">
-                        Total <?= count($system_logs) ?> Entri Tercatat
+                        Total <?= $totalLogs ?> Entri Tercatat
                     </span>
                 </div>
 
                 <!-- Input Pencarian & Filter Kategori -->
-                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                <form method="get" action="/log" class="flex flex-col sm:flex-row gap-3 pt-2">
+                    <input type="hidden" name="kategori" value="<?= htmlspecialchars($kategori) ?>">
                     <div class="relative flex-1">
                         <i class="fas fa-search absolute left-4 top-3.5 text-slate-400 text-xs"></i>
-                        <input type="text" id="log-search" oninput="filterLogs()" class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-yellow" placeholder="Cari aksi, nama staf, referensi #ID...">
+                        <input type="text" name="q" value="<?= htmlspecialchars($keyword) ?>" class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-yellow" placeholder="Cari aksi, nama staf, referensi #ID...">
                     </div>
                     <div class="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
-                        <button type="button" onclick="setCategoryFilter('Semua', this)" class="log-filter-btn px-4 py-2 bg-brand-darkCard text-white rounded-xl text-xs font-extrabold shadow-sm shrink-0">Semua</button>
-                        <button type="button" onclick="setCategoryFilter('Pesanan', this)" class="log-filter-btn px-4 py-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl text-xs font-bold shrink-0">Pesanan</button>
-                        <button type="button" onclick="setCategoryFilter('Autentikasi', this)" class="log-filter-btn px-4 py-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl text-xs font-bold shrink-0">Auth</button>
+                        <?php foreach (['' => 'Semua', 'Pesanan' => 'Pesanan', 'Autentikasi' => 'Auth'] as $nilai => $label): ?>
+                            <a href="?<?= http_build_query(['kategori' => $nilai, 'q' => $keyword]) ?>"
+                               class="px-4 py-2 rounded-xl text-xs shrink-0 <?= $kategori === $nilai ? 'bg-brand-darkCard text-white font-extrabold shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold' ?>"><?= $label ?></a>
+                        <?php endforeach; ?>
                     </div>
-                </div>
+                </form>
             </div>
 
             <!-- Tabel Log -->
@@ -113,6 +115,34 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                         </tbody>
                     </table>
                 </div>
+                <?php if ($totalLogs > 0): ?>
+                    <?php
+                    $dari = ($currentPage - 1) * $perPage + 1;
+                    $sampai = $dari + count($logs) - 1;
+                    $queryDasar = ['kategori' => $kategori, 'q' => $keyword];
+                    ?>
+                    <div class="flex flex-col sm:flex-row justify-between items-center gap-3 px-6 py-4 border-t border-slate-100 text-xs font-medium text-slate-400">
+                        <span>
+                            Menampilkan
+                            <b class="text-slate-800"><?= $dari ?></b> -
+                            <b class="text-slate-800"><?= $sampai ?></b> dari
+                            <b class="text-slate-800"><?= $totalLogs ?></b> entri
+                        </span>
+                        <div class="flex gap-1.5">
+                            <?php if ($currentPage > 1): ?>
+                                <a href="?<?= http_build_query($queryDasar + ['page' => $currentPage - 1]) ?>" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200"><i class="fas fa-chevron-left text-[10px]"></i></a>
+                            <?php endif; ?>
+
+                            <?php for ($i = max(1, $currentPage - 2); $i <= min($totalPages, $currentPage + 2); $i++): ?>
+                                <a href="?<?= http_build_query($queryDasar + ['page' => $i]) ?>" class="w-9 h-9 flex items-center justify-center rounded-xl font-bold <?= $i === $currentPage ? 'bg-brand-darkCard text-brand-yellow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' ?>"><?= $i ?></a>
+                            <?php endfor; ?>
+
+                            <?php if ($currentPage < $totalPages): ?>
+                                <a href="?<?= http_build_query($queryDasar + ['page' => $currentPage + 1]) ?>" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200"><i class="fas fa-chevron-right text-[10px]"></i></a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </main>

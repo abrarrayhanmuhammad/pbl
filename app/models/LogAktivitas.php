@@ -36,6 +36,50 @@ class LogAktivitas
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    // Log per halaman. "totalLog" sama di tiap baris (window function).
+    public function getLogsPaginated(
+        int $limit,
+        int $offset,
+        string $kategori,
+        string $keyword
+    ): array {
+        $sql = '
+            SELECT
+                COUNT(*) OVER () AS "totalLog",
+                log_aktivitas.created_at AS "createdAt",
+                pegawai.nama AS "namaPegawai",
+                pegawai.role AS "rolePegawai",
+                log_aktivitas.kategori AS "kategori",
+                log_aktivitas.referensi AS "referensi",
+                log_aktivitas.aksi AS "aksi",
+                log_aktivitas.keterangan AS "keterangan",
+                log_aktivitas.ip_address AS "ipAddress"
+            FROM log_aktivitas
+            LEFT JOIN pegawai
+                ON log_aktivitas.id_pegawai = pegawai.id_pegawai
+            WHERE log_aktivitas.kategori ILIKE :kategori
+                AND CONCAT_WS(
+                    \' \',
+                    log_aktivitas.aksi,
+                    pegawai.nama,
+                    log_aktivitas.referensi,
+                    log_aktivitas.keterangan
+                ) ILIKE :keyword
+            ORDER BY log_aktivitas.created_at DESC
+            LIMIT :limit OFFSET :offset
+        ';
+
+        $stmt = $this->db->prepare($sql);
+        // Kosong = wildcard, jadi gak perlu bangun WHERE dinamis
+        $stmt->bindValue(':kategori', $kategori === '' ? '%' : $kategori, PDO::PARAM_STR);
+        $stmt->bindValue(':keyword', '%' . $keyword . '%', PDO::PARAM_STR);
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     // Fungsi untuk mencatat log (bisa dipanggil dari controller lain nanti)
     // Pastikan kolom yang di-insert sesuai dengan struktur tabelmu
     public function catatLog(
