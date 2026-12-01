@@ -69,7 +69,7 @@ $is_print_hidden = !empty($is_invoice) ? 'print:hidden' : '';
             <!-- Tambah / Kelola Karyawan (Khusus Superadmin / Owner) -->
             <?php if ($user_role === 'superadmin'): ?>
                 <?php if ($current_page === 'karyawan'): ?>
-                    <a href="/karyawan" class="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-800 text-white font-extrabold transition-all">
+                    <a href="/tambah/karyawan" class="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-800 text-white font-extrabold transition-all">
                         <i class="fas fa-user-plus w-5"></i> Tambah Karyawan
                     </a>
                 <?php else: ?>

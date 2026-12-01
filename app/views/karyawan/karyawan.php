@@ -215,7 +215,7 @@ $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'
 
                             <?php for ($i = 1; $i <= $totalHalaman; $i++): ?>
                                 <a href="?halaman=<?= $i ?>"
-                                    class="min-w-9 h-9 flex items-center justify-center rounded-lg text-xs font-bold transition
+                                    class="w-9 h-9 flex items-center justify-center rounded-xl font-bold text-xs transition
                     <?= $i === $halamanAktif
                                     ? 'bg-slate-900 text-brand-yellow'
                                     : 'border border-slate-200 text-slate-600 hover:bg-slate-50' ?>">
