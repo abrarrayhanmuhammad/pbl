@@ -125,12 +125,21 @@ class PegawaiController
 
     public function tambahKaryawan(): void
     {
-        if (!isset($_SESSION['id_pegawai'])) {
+        if (!isset($_SESSION['id_pegawai'], $_SESSION['role']) || $_SESSION['role'] !== 'superadmin') {
             header('Location: /login');
             exit;
         }
 
-        $dataPegawai = $this->pegawaiModel->getAllPegawai();
+        $limit = 5;
+        $totalData = $this->pegawaiModel->countAllPegawai();
+        $totalHalaman = max(1, (int) ceil($totalData / $limit));
+
+        $halamanAktif = isset($_GET['halaman']) ? (int) $_GET['halaman'] : 1;
+        $halamanAktif = max(1, min($halamanAktif, $totalHalaman));
+
+        $offset = ($halamanAktif - 1) * $limit;
+
+        $dataPegawai = $this->pegawaiModel->getPegawaiPaginated($limit, $offset);
 
         $oldInput = $_SESSION['old_input'] ?? [];
         $bukaModalTambah = !empty($_SESSION['buka_modal_tambah']);
