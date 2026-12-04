@@ -28,8 +28,10 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
         'badge'    => $badgeMap[$row['kategori']] ?? 'bg-slate-100 text-slate-700 border-slate-200',
         'ref'      => $row['referensi'] ?? '-',
         'action'   => $row['aksi'],
-        'desc'     => $row['keterangan'] ?? '',
-        'ip'       => $row['ipAddress'] ?? '-',
+        'desc'      => $row['keterangan'] ?? '',
+        'ip'        => $row['ipAddress'] ?? '-',
+        'userAgent' => $row['userAgent'] ?? '',
+        'device'    => ringkasUserAgent($row['userAgent'] ?? ''),
     ];
 }, $logs ?? []);
 
@@ -61,10 +63,10 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                     <input type="hidden" name="kategori" value="<?= htmlspecialchars($kategori) ?>">
                     <div class="relative flex-1">
                         <i class="fas fa-search absolute left-4 top-3.5 text-slate-400 text-xs"></i>
-                        <input type="text" name="q" value="<?= htmlspecialchars($keyword) ?>" class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-yellow" placeholder="Cari aksi, nama staf, referensi #ID...">
+                        <input type="text" name="q" value="<?= htmlspecialchars($keyword) ?>" class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-yellow" placeholder="Cari aksi, nama staf, referensi, IP, atau perangkat...">
                     </div>
                     <div class="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
-                        <?php foreach (['' => 'Semua', 'Pesanan' => 'Pesanan', 'Autentikasi' => 'Auth'] as $nilai => $label): ?>
+                        <?php foreach (['' => 'Semua', 'Pesanan' => 'Pesanan', 'Autentikasi' => 'Auth', 'Pegawai' => 'Pegawai'] as $nilai => $label): ?>
                             <a href="?<?= http_build_query(['kategori' => $nilai, 'q' => $keyword]) ?>"
                                class="px-4 py-2 rounded-xl text-xs shrink-0 <?= $kategori === $nilai ? 'bg-brand-darkCard text-white font-extrabold shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold' ?>"><?= $label ?></a>
                         <?php endforeach; ?>
@@ -83,7 +85,7 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                                 <th class="p-4">Kategori</th>
                                 <th class="p-4">Aksi & Referensi</th>
                                 <th class="p-4">Keterangan</th>
-                                <th class="p-4 pr-6 text-right">IP Address</th>
+                                <th class="p-4 pr-6 text-right">IP & Perangkat</th>
                             </tr>
                         </thead>
                         <tbody id="log-tbody" class="divide-y divide-slate-100 font-medium">
@@ -109,7 +111,12 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                                         <span class="font-mono text-[10px] text-slate-500 font-semibold"><?= htmlspecialchars($log['ref']) ?></span>
                                     </td>
                                     <td class="p-4 text-slate-600 max-w-xs text-xs"><?= htmlspecialchars($log['desc']) ?></td>
-                                    <td class="p-4 pr-6 text-right font-mono text-[11px] text-slate-400"><?= htmlspecialchars($log['ip']) ?></td>
+                                    <td class="p-4 pr-6 text-right">
+                                        <p class="font-mono text-[11px] text-slate-500 font-semibold"><?= htmlspecialchars($log['ip']) ?></p>
+                                        <?php if ($log['device'] !== '-'): ?>
+                                            <p class="text-[10px] text-slate-400 font-medium mt-0.5" title="<?= htmlspecialchars($log['userAgent']) ?>"><?= htmlspecialchars($log['device']) ?></p>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

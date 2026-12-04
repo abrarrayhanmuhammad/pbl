@@ -21,7 +21,8 @@ class LogAktivitas
                 log_aktivitas.referensi AS "referensi",
                 log_aktivitas.aksi AS "aksi",
                 log_aktivitas.keterangan AS "keterangan",
-                log_aktivitas.ip_address AS "ipAddress"
+                log_aktivitas.ip_address AS "ipAddress",
+                log_aktivitas.user_agent AS "userAgent"
             FROM log_aktivitas
             LEFT JOIN pegawai
                 ON log_aktivitas.id_pegawai = pegawai.id_pegawai
@@ -53,7 +54,8 @@ class LogAktivitas
                 log_aktivitas.referensi AS "referensi",
                 log_aktivitas.aksi AS "aksi",
                 log_aktivitas.keterangan AS "keterangan",
-                log_aktivitas.ip_address AS "ipAddress"
+                log_aktivitas.ip_address AS "ipAddress",
+                log_aktivitas.user_agent AS "userAgent"
             FROM log_aktivitas
             LEFT JOIN pegawai
                 ON log_aktivitas.id_pegawai = pegawai.id_pegawai
@@ -63,7 +65,9 @@ class LogAktivitas
                     log_aktivitas.aksi,
                     pegawai.nama,
                     log_aktivitas.referensi,
-                    log_aktivitas.keterangan
+                    log_aktivitas.keterangan,
+                    log_aktivitas.ip_address,
+                    log_aktivitas.user_agent
                 ) ILIKE :keyword
             ORDER BY log_aktivitas.created_at DESC
             LIMIT :limit OFFSET :offset
@@ -115,6 +119,7 @@ class LogAktivitas
             log_aktivitas.aksi AS "aksi",
             log_aktivitas.keterangan AS "keterangan",
             log_aktivitas.ip_address AS "ipAddress",
+            log_aktivitas.user_agent AS "userAgent",
             pesanan.kode_pesanan AS "kodePesanan"
         FROM log_aktivitas
         LEFT JOIN pegawai

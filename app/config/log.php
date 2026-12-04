@@ -83,3 +83,49 @@ function ambilKodePesanan(PDO $db, int $idPesanan): string
 
     return $kode !== false ? (string) $kode : 'ID ' . $idPesanan;
 }
+
+function ringkasUserAgent(?string $ua): string
+{
+    $ua = trim((string) $ua);
+    if ($ua === '' || $ua === '-') {
+        return '-';
+    }
+
+    $matchLabel = static function (string $haystack, array $map): ?string {
+        foreach ($map as $pattern => $label) {
+            if (stripos($haystack, $pattern) !== false) {
+                return $label;
+            }
+        }
+        return null;
+    };
+
+    $browser = $matchLabel($ua, [
+        'Edg/'           => 'Edge',
+        'OPR/'           => 'Opera',
+        'Opera'          => 'Opera',
+        'SamsungBrowser' => 'Samsung Internet',
+        'CriOS/'         => 'Chrome',
+        'FxiOS/'         => 'Firefox',
+        'Firefox/'       => 'Firefox',
+        'Chrome/'        => 'Chrome',
+        'Safari/'        => 'Safari',
+        'curl/'          => 'cURL',
+    ]);
+
+    $os = $matchLabel($ua, [
+        'Android'   => 'Android',
+        'iPhone'    => 'iPhone',
+        'iPad'      => 'iPad',
+        'Windows'   => 'Windows',
+        'Mac OS'    => 'macOS',
+        'Macintosh' => 'macOS',
+        'Linux'     => 'Linux',
+    ]);
+
+    if ($browser !== null && $os !== null) {
+        return $browser . ' • ' . $os;
+    }
+
+    return $browser ?? $os ?? mb_substr($ua, 0, 40);
+}
