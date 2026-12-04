@@ -123,9 +123,109 @@ function initCategoryButtons() {
 }
 
 // 3. Extra Treatment Calculations
+function parseManualDigits(value) {
+    return String(value ?? '').replace(/[^0-9]/g, '');
+}
+
+function formatManualThousands(digits) {
+    return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
+}
+
+function getManualBounds(input) {
+    const min = Number(input.dataset.min || 0);
+    const hasMax = input.dataset.max !== undefined && input.dataset.max !== '';
+    const max = hasMax ? Number(input.dataset.max) : null;
+    return { min, max, label: input.dataset.label || 'Treatment' };
+}
+
+function sanitizeManualPriceInput(input, clampMin = false, inputType = '') {
+    const { min, max } = getManualBounds(input);
+    const prevRaw = input.dataset.prevValue ?? '';
+    const prevDigits = parseManualDigits(prevRaw);
+    const cursor = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+    let digitsBeforeCursor = parseManualDigits(input.value.slice(0, cursor)).length;
+    let digits = parseManualDigits(input.value);
+
+    // If Backspace hits an auto-inserted comma, remove the preceding digit so deletion does not stall.
+    if (!clampMin && inputType === 'deleteContentBackward' && digits === prevDigits && input.value.length < prevRaw.length && digitsBeforeCursor > 0) {
+        digits = digits.slice(0, digitsBeforeCursor - 1) + digits.slice(digitsBeforeCursor);
+        digitsBeforeCursor--;
+    }
+
+    const stripped = min > 0 ? digits.replace(/^0+/, '') : digits.replace(/^0+(?=\d)/, '');
+    if (stripped.length !== digits.length) {
+        digitsBeforeCursor = Math.max(0, digitsBeforeCursor - (digits.length - stripped.length));
+        digits = stripped;
+    }
+
+    if (max !== null && digits !== '' && Number(digits) > max) {
+        if (prevDigits !== '' && Number(prevDigits) <= max && digits.length === prevDigits.length + 1) {
+            digits = prevDigits;
+            digitsBeforeCursor = Math.max(0, digitsBeforeCursor - 1);
+        } else {
+            digits = String(max);
+            digitsBeforeCursor = digits.length;
+        }
+    }
+
+    if (clampMin && digits !== '' && Number(digits) < min) {
+        digits = String(min);
+        digitsBeforeCursor = digits.length;
+    }
+
+    const formatted = formatManualThousands(digits);
+    input.value = formatted;
+    input.dataset.prevValue = formatted;
+
+    if (!clampMin && typeof input.setSelectionRange === 'function' && typeof document !== 'undefined' && document.activeElement === input) {
+        let pos = 0;
+        let seenDigits = 0;
+        while (pos < formatted.length && seenDigits < digitsBeforeCursor) {
+            if (formatted[pos] >= '0' && formatted[pos] <= '9') seenDigits++;
+            pos++;
+        }
+        input.setSelectionRange(pos, pos);
+    }
+}
+
+function validateManualPriceInputs(form) {
+    for (const input of form.querySelectorAll('.harga-manual-input:not(:disabled)')) {
+        const { min, max, label } = getManualBounds(input);
+        const raw = input.value.trim();
+        const digits = parseManualDigits(raw);
+        const rangeText = `Rp${min.toLocaleString('id-ID')}${max !== null ? ' – Rp' + max.toLocaleString('id-ID') : '+'}`;
+
+        if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw) || Number(digits) < min || (max !== null && Number(digits) > max)) {
+            Swal.fire({
+                icon: 'warning',
+                title: `Harga ${label} Tidak Valid`,
+                text: `Nominal ${label} wajib diisi angka antara ${rangeText}.`,
+                confirmButtonColor: '#2563eb',
+                confirmButtonText: 'Mengerti'
+            }).then(() => {
+                input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                input.focus();
+            });
+            return false;
+        }
+    }
+    return true;
+}
+
 function initExtraTreatmentCalculations() {
+    document.addEventListener('focusin', (e) => {
+        if (!e.target.matches('.harga-manual-input')) return;
+        e.target.dataset.prevValue = e.target.value;
+    });
     document.addEventListener('input', (e) => {
         if (!e.target.matches('.harga-manual-input')) return;
+        sanitizeManualPriceInput(e.target, false, e.inputType || '');
+        const container = e.target.closest('.item-dark-container');
+        if (container) updateItemSubtotal(container.dataset.itemId || 1);
+    });
+    document.addEventListener('focusout', (e) => {
+        if (!e.target.matches('.harga-manual-input') || e.target.disabled) return;
+        sanitizeManualPriceInput(e.target, true);
         const container = e.target.closest('.item-dark-container');
         if (container) updateItemSubtotal(container.dataset.itemId || 1);
     });
@@ -138,19 +238,29 @@ function initExtraTreatmentCalculations() {
             }
         }
     });
+    document.addEventListener('submit', (e) => {
+        if (e.defaultPrevented || e.target.id !== 'form-pesanan') return;
+        if (!validateManualPriceInputs(e.target)) {
+            e.preventDefault();
+        }
+    });
 }
 
 function manualPriceHtml(itemId, item, checked, value) {
     if (!item.harga_manual) return '';
     const min = Number(item.harga_min);
-    const hasMax = item.harga_max !== null && item.harga_max !== undefined;
+    const hasMax = item.harga_max !== null && item.harga_max !== undefined && item.harga_max !== '';
     const max = Number(item.harga_max);
+    const label = String(item.nama_treatment || 'Treatment').replace(/"/g, '&quot;');
+    const cleanValue = formatManualThousands(parseManualDigits(value));
     return `
         <div class="harga-manual-wrap ${checked ? '' : 'hidden'}">
-            <input type="number" inputmode="numeric"
+            <input type="text" inputmode="numeric" pattern="[0-9,]*"
                 name="harga_manual[${itemId}][${item.id_treatment_tambahan}]"
-                min="${min}" ${hasMax ? `max="${max}"` : ''}
-                value="${value ?? ''}"
+                data-min="${min}" ${hasMax ? `data-max="${max}"` : ''}
+                data-label="${label}"
+                data-prev-value="${cleanValue}"
+                value="${cleanValue}"
                 placeholder="Harga ${item.nama_treatment} (Rp${min.toLocaleString('id-ID')}${hasMax ? '–' + max.toLocaleString('id-ID') : '+'})"
                 ${checked ? 'required' : 'disabled'}
                 class="harga-manual-input w-full bg-brand-darkInput border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none font-semibold">
@@ -197,7 +307,7 @@ function updateItemSubtotal(itemId) {
 
     extraCheckboxes.forEach(cb => {
         if (cb.dataset.manual === '1') {
-            total += Number(getManualInput(cb)?.value) || 0;
+            total += Number(parseManualDigits(getManualInput(cb)?.value)) || 0;
         } else {
             total += Number(cb.dataset.price) || 0;
         }
@@ -1043,6 +1153,7 @@ function initPhotoUploads() {
     backdrop.addEventListener('click', tutupSheet);
 
     document.addEventListener('submit', function (event) {
+        if (event.defaultPrevented) return;
         const form = event.target;
 
         if (!form.matches('form')) return;
@@ -1224,6 +1335,7 @@ function initPhotoAfterUploads() {
     });
 
     document.addEventListener('submit', function (event) {
+        if (event.defaultPrevented) return;
         const form = event.target;
 
         if (form.id !== 'form-pesanan') return;

@@ -2216,15 +2216,17 @@ class PesananController
             return $hargaMin;
         }
 
-        $angka = is_scalar($hargaInput)
-            ? preg_replace('/[^0-9]/', '', (string) $hargaInput)
-            : '';
+        $raw = is_scalar($hargaInput) ? trim((string) $hargaInput) : '';
 
-        if ($angka === '') {
+        if ($raw === '') {
             throw new RuntimeException('Harga ' . $row['nama_treatment'] . ' wajib diisi.');
         }
 
-        $harga = (int) $angka;
+        if (!preg_match('/^(?:\d+|\d{1,3}(?:,\d{3})+)$/', $raw)) {
+            throw new RuntimeException('Harga ' . $row['nama_treatment'] . ' hanya boleh berisi angka.');
+        }
+
+        $harga = (int) str_replace(',', '', $raw);
         $hargaMax = $row['harga_max'] !== null ? (int) $row['harga_max'] : null;
 
         if ($harga < $hargaMin || ($hargaMax !== null && $harga > $hargaMax)) {
