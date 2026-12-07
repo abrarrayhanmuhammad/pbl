@@ -91,7 +91,7 @@ require_once __DIR__ . '/../layouts/header.php';
                             <?php endif; ?>
                             <p class="text-sm font-medium text-slate-500">Status: <?= htmlspecialchars($pesanan['status']) ?></p>
                             <p class="text-sm font-medium text-slate-500">Penanggung Jawab: <?= htmlspecialchars($pesanan['nama_pegawai'] ?? '-') ?></p>
-                            <p class="text-sm font-medium text-slate-500">Tanggal Selesai: <?= ($pesanan['tanggal_selesai'] === '' ? htmlspecialchars($pesanan['tanggal_selesai']) : 'Belum Selesai') ?></p>
+                            <p class="text-sm font-medium text-slate-500">Estimasi Selesai: <?= !empty($pesanan['estimasi_selesai']) ? date('d-m-Y', strtotime($pesanan['estimasi_selesai'])) : '-' ?></p>
                         </div>
                     </div>
                     <!-- Tabel Pesanan -->
@@ -162,65 +162,7 @@ require_once __DIR__ . '/../layouts/header.php';
         namaCustomer: <?= json_encode($pesanan['nama_customer']) ?>,
         noHp: <?= json_encode($pesanan['no_hp']) ?>
     };
-
-    function oklchKeRgb(value) {
-        const match = value.match(
-            /oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+%?))?\s*\)/i
-        );
-
-        if (!match) return value;
-
-        const L = parseFloat(match[1]) / (match[1].includes('%') ? 100 : 1);
-        const C = parseFloat(match[2]) / (match[2].includes('%') ? 100 : 1);
-        const H = parseFloat(match[3]) * Math.PI / 180;
-
-        const a = C * Math.cos(H);
-        const b = C * Math.sin(H);
-
-        let l = L + 0.3963377774 * a + 0.2158037573 * b;
-        let m = L - 0.1055613458 * a - 0.0638541728 * b;
-        let s = L - 0.0894841775 * a - 1.291485548 * b;
-
-        l = l ** 3;
-        m = m ** 3;
-        s = s ** 3;
-
-        const convert = value => {
-            value = Math.max(0, Math.min(1, value));
-
-            return Math.round(
-                (value <= 0.0031308
-                    ? value * 12.92
-                    : 1.055 * Math.pow(value, 1 / 2.4) - 0.055) * 255
-            );
-        };
-
-        const r = convert(
-            4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
-        );
-
-        const g = convert(
-            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
-        );
-
-        const blue = convert(
-            -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
-        );
-
-        const alpha = match[4];
-
-        if (alpha) {
-            const opacity = alpha.includes('%')
-                ? parseFloat(alpha) / 100
-                : parseFloat(alpha);
-
-            return `rgba(${r}, ${g}, ${blue}, ${opacity})`;
-        }
-
-        return `rgb(${r}, ${g}, ${blue})`;
-    }
-
-    async function unduhInvoiceGambar() {
+    async function unduhInvoiceGambar(tampilkanPesanSukses = true) {
         const tombol = document.querySelector('[onclick="unduhInvoiceGambar()"]');
         const invoice = document.getElementById('invoice-capture');
 
@@ -300,12 +242,26 @@ require_once __DIR__ . '/../layouts/header.php';
             link.href = canvas.toDataURL('image/png');
             link.click();
 
+            if (tampilkanPesanSukses) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Invoice diunduh',
+                    text: 'File PNG invoice berhasil dibuat.',
+                    timer: 1800,
+                    showConfirmButton: false
+                });
+            }
+
             return true;
 
         } catch (error) {
             console.error('Gagal membuat invoice:', error);
-            alert('Gagal membuat gambar invoice: ' + error.message);
-
+            Swal.fire({
+                icon: 'error',
+                title: 'Invoice gagal dibuat',
+                text: 'Gambar invoice belum berhasil dibuat. Silakan coba kembali.',
+                confirmButtonColor: '#dc2626'
+            });
             return false;
 
         } finally {
@@ -324,18 +280,26 @@ require_once __DIR__ . '/../layouts/header.php';
         }
 
         if (nomor.length < 10) {
-            alert('Nomor WhatsApp pelanggan tidak valid.');
+            Swal.fire({
+                icon: 'error',
+                title: 'Nomor tidak valid',
+                text: 'Nomor WhatsApp pelanggan tidak valid.'
+            });
             return;
         }
 
         const whatsapp = window.open('about:blank', '_blank');
 
         if (!whatsapp) {
-            alert('Izinkan pop-up pada browser untuk membuka WhatsApp.');
+            Swal.fire({
+                icon: 'warning',
+                title: 'WhatsApp belum terbuka',
+                text: 'Izinkan pop-up pada browser, lalu coba kirim invoice kembali.'
+            });
             return;
         }
 
-        const berhasil = await unduhInvoiceGambar();
+        const berhasil = await unduhInvoiceGambar(false);
 
         if (!berhasil) {
             whatsapp.close();

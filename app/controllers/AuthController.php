@@ -64,6 +64,9 @@ class AuthController
 
         session_regenerate_id(true);
 
+        // Ganti token pada batas autentikasi, bukan setiap halaman dimuat.
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
         $_SESSION['id_pegawai'] = $pegawai['id_pegawai'];
         $_SESSION['nama'] = $pegawai['nama'];
         $_SESSION['role'] = $pegawai['role'];

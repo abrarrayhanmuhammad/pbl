@@ -123,9 +123,109 @@ function initCategoryButtons() {
 }
 
 // 3. Extra Treatment Calculations
+function parseManualDigits(value) {
+    return String(value ?? '').replace(/[^0-9]/g, '');
+}
+
+function formatManualThousands(digits) {
+    return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
+}
+
+function getManualBounds(input) {
+    const min = Number(input.dataset.min || 0);
+    const hasMax = input.dataset.max !== undefined && input.dataset.max !== '';
+    const max = hasMax ? Number(input.dataset.max) : null;
+    return { min, max, label: input.dataset.label || 'Treatment' };
+}
+
+function sanitizeManualPriceInput(input, clampMin = false, inputType = '') {
+    const { min, max } = getManualBounds(input);
+    const prevRaw = input.dataset.prevValue ?? '';
+    const prevDigits = parseManualDigits(prevRaw);
+    const cursor = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+    let digitsBeforeCursor = parseManualDigits(input.value.slice(0, cursor)).length;
+    let digits = parseManualDigits(input.value);
+
+    // If Backspace hits an auto-inserted comma, remove the preceding digit so deletion does not stall.
+    if (!clampMin && inputType === 'deleteContentBackward' && digits === prevDigits && input.value.length < prevRaw.length && digitsBeforeCursor > 0) {
+        digits = digits.slice(0, digitsBeforeCursor - 1) + digits.slice(digitsBeforeCursor);
+        digitsBeforeCursor--;
+    }
+
+    const stripped = min > 0 ? digits.replace(/^0+/, '') : digits.replace(/^0+(?=\d)/, '');
+    if (stripped.length !== digits.length) {
+        digitsBeforeCursor = Math.max(0, digitsBeforeCursor - (digits.length - stripped.length));
+        digits = stripped;
+    }
+
+    if (max !== null && digits !== '' && Number(digits) > max) {
+        if (prevDigits !== '' && Number(prevDigits) <= max && digits.length === prevDigits.length + 1) {
+            digits = prevDigits;
+            digitsBeforeCursor = Math.max(0, digitsBeforeCursor - 1);
+        } else {
+            digits = String(max);
+            digitsBeforeCursor = digits.length;
+        }
+    }
+
+    if (clampMin && digits !== '' && Number(digits) < min) {
+        digits = String(min);
+        digitsBeforeCursor = digits.length;
+    }
+
+    const formatted = formatManualThousands(digits);
+    input.value = formatted;
+    input.dataset.prevValue = formatted;
+
+    if (!clampMin && typeof input.setSelectionRange === 'function' && typeof document !== 'undefined' && document.activeElement === input) {
+        let pos = 0;
+        let seenDigits = 0;
+        while (pos < formatted.length && seenDigits < digitsBeforeCursor) {
+            if (formatted[pos] >= '0' && formatted[pos] <= '9') seenDigits++;
+            pos++;
+        }
+        input.setSelectionRange(pos, pos);
+    }
+}
+
+function validateManualPriceInputs(form) {
+    for (const input of form.querySelectorAll('.harga-manual-input:not(:disabled)')) {
+        const { min, max, label } = getManualBounds(input);
+        const raw = input.value.trim();
+        const digits = parseManualDigits(raw);
+        const rangeText = `Rp${min.toLocaleString('id-ID')}${max !== null ? ' – Rp' + max.toLocaleString('id-ID') : '+'}`;
+
+        if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw) || Number(digits) < min || (max !== null && Number(digits) > max)) {
+            Swal.fire({
+                icon: 'warning',
+                title: `Harga ${label} Tidak Valid`,
+                text: `Nominal ${label} wajib diisi angka antara ${rangeText}.`,
+                confirmButtonColor: '#2563eb',
+                confirmButtonText: 'Mengerti'
+            }).then(() => {
+                input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                input.focus();
+            });
+            return false;
+        }
+    }
+    return true;
+}
+
 function initExtraTreatmentCalculations() {
+    document.addEventListener('focusin', (e) => {
+        if (!e.target.matches('.harga-manual-input')) return;
+        e.target.dataset.prevValue = e.target.value;
+    });
     document.addEventListener('input', (e) => {
         if (!e.target.matches('.harga-manual-input')) return;
+        sanitizeManualPriceInput(e.target, false, e.inputType || '');
+        const container = e.target.closest('.item-dark-container');
+        if (container) updateItemSubtotal(container.dataset.itemId || 1);
+    });
+    document.addEventListener('focusout', (e) => {
+        if (!e.target.matches('.harga-manual-input') || e.target.disabled) return;
+        sanitizeManualPriceInput(e.target, true);
         const container = e.target.closest('.item-dark-container');
         if (container) updateItemSubtotal(container.dataset.itemId || 1);
     });
@@ -138,19 +238,29 @@ function initExtraTreatmentCalculations() {
             }
         }
     });
+    document.addEventListener('submit', (e) => {
+        if (e.defaultPrevented || e.target.id !== 'form-pesanan') return;
+        if (!validateManualPriceInputs(e.target)) {
+            e.preventDefault();
+        }
+    });
 }
 
 function manualPriceHtml(itemId, item, checked, value) {
     if (!item.harga_manual) return '';
     const min = Number(item.harga_min);
-    const hasMax = item.harga_max !== null && item.harga_max !== undefined;
+    const hasMax = item.harga_max !== null && item.harga_max !== undefined && item.harga_max !== '';
     const max = Number(item.harga_max);
+    const label = String(item.nama_treatment || 'Treatment').replace(/"/g, '&quot;');
+    const cleanValue = formatManualThousands(parseManualDigits(value));
     return `
         <div class="harga-manual-wrap ${checked ? '' : 'hidden'}">
-            <input type="number" inputmode="numeric"
+            <input type="text" inputmode="numeric" pattern="[0-9,]*"
                 name="harga_manual[${itemId}][${item.id_treatment_tambahan}]"
-                min="${min}" ${hasMax ? `max="${max}"` : ''}
-                value="${value ?? ''}"
+                data-min="${min}" ${hasMax ? `data-max="${max}"` : ''}
+                data-label="${label}"
+                data-prev-value="${cleanValue}"
+                value="${cleanValue}"
                 placeholder="Harga ${item.nama_treatment} (Rp${min.toLocaleString('id-ID')}${hasMax ? '–' + max.toLocaleString('id-ID') : '+'})"
                 ${checked ? 'required' : 'disabled'}
                 class="harga-manual-input w-full bg-brand-darkInput border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none font-semibold">
@@ -197,7 +307,7 @@ function updateItemSubtotal(itemId) {
 
     extraCheckboxes.forEach(cb => {
         if (cb.dataset.manual === '1') {
-            total += Number(getManualInput(cb)?.value) || 0;
+            total += Number(parseManualDigits(getManualInput(cb)?.value)) || 0;
         } else {
             total += Number(cb.dataset.price) || 0;
         }
@@ -570,7 +680,7 @@ function initEditAddItemButton() {
         const card = document.querySelector(`#item-container-${newId}`);
         if (!card) return;
 
-        renumberItems();
+        renumberEditItemLabels();
 
         const itemId = Number(card.dataset.itemId);
 
@@ -773,9 +883,14 @@ function deleteEditItemCard(id) {
 
     card.remove();
 
-    requestAnimationFrame(() => {
-        renumberItems();
-        recalculateGrandTotal();
+    renumberEditItemLabels();
+    recalculateGrandTotal();
+}
+
+function renumberEditItemLabels() {
+    document.querySelectorAll('.item-dark-container').forEach((card, index) => {
+        const numberElement = card.querySelector('h3 span');
+        if (numberElement) numberElement.textContent = String(index + 1);
     });
 }
 
@@ -889,6 +1004,49 @@ function renumberItems() {
 }
 // 5. Photo Upload Preview Simulation
 
+async function compressPhotoForUpload(file) {
+    if (typeof createImageBitmap !== 'function') return file;
+
+    let bitmap;
+    try {
+        bitmap = await createImageBitmap(file);
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, width, height);
+
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82));
+        if (!blob || blob.size >= file.size) return file;
+
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'foto';
+        return new File([blob], `${baseName}.webp`, {
+            type: blob.type || 'image/webp',
+            lastModified: Date.now()
+        });
+    } catch (error) {
+        console.warn('Foto dikirim tanpa kompresi:', error);
+        return file;
+    } finally {
+        bitmap?.close();
+    }
+}
+
+function tampilkanPratinjauFoto(box, file, alt) {
+    if (box.dataset.previewUrl) URL.revokeObjectURL(box.dataset.previewUrl);
+    const previewUrl = URL.createObjectURL(file);
+    const img = document.createElement('img');
+    img.src = previewUrl;
+    img.alt = alt;
+    img.className = 'w-full h-full object-cover rounded-2xl';
+    img.decoding = 'async';
+    box.replaceChildren(img);
+    box.dataset.previewUrl = previewUrl;
+}
+
 function initPhotoUploads() {
     const sheet = document.getElementById('photo-source-sheet');
     const panel = document.getElementById('photo-source-panel');
@@ -948,7 +1106,7 @@ function initPhotoUploads() {
             input.setAttribute('capture', 'environment');
         }
 
-        input.addEventListener('change', function () {
+        input.addEventListener('change', async function () {
             const file = input.files?.[0];
 
             if (!file) {
@@ -957,15 +1115,32 @@ function initPhotoUploads() {
             }
 
             if (file.size > 5 * 1024 * 1024) {
-                alert('Ukuran foto maksimal 5 MB.');
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Foto terlalu besar',
+                    text: 'Ukuran setiap foto maksimal 5 MB.'
+                });
                 input.remove();
                 return;
             }
 
             if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-                alert('Foto harus berformat JPG, PNG, atau WEBP.');
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Format foto tidak didukung',
+                    text: 'Pilih foto berformat JPG, PNG, atau WEBP.'
+                });
                 input.remove();
                 return;
+            }
+
+            let uploadFile = await compressPhotoForUpload(file);
+            if (uploadFile !== file && typeof DataTransfer === 'function') {
+                const transfer = new DataTransfer();
+                transfer.items.add(uploadFile);
+                input.files = transfer.files;
+            } else if (uploadFile !== file) {
+                uploadFile = file;
             }
 
             form.querySelectorAll('input[data-before-upload="true"]').forEach(oldInput => {
@@ -974,20 +1149,9 @@ function initPhotoUploads() {
                 }
             });
 
-            const reader = new FileReader();
-
-            reader.onload = function (event) {
-                box.innerHTML = `
-                    <img src="${event.target.result}"
-                         class="w-full h-full object-cover rounded-2xl"
-                         alt="Foto sebelum">
-                `;
-
-                box.classList.remove('border-dashed');
-                box.dataset.photoSelected = 'true';
-            };
-
-            reader.readAsDataURL(file);
+            tampilkanPratinjauFoto(box, uploadFile, 'Foto sebelum');
+            box.classList.remove('border-dashed');
+            box.dataset.photoSelected = 'true';
         });
 
         form.appendChild(input);
@@ -1043,6 +1207,7 @@ function initPhotoUploads() {
     backdrop.addEventListener('click', tutupSheet);
 
     document.addEventListener('submit', function (event) {
+        if (event.defaultPrevented) return;
         const form = event.target;
 
         if (!form.matches('form')) return;
@@ -1150,7 +1315,7 @@ function initPhotoAfterUploads() {
             input.setAttribute('capture', 'environment');
         }
 
-        input.addEventListener('change', function () {
+        input.addEventListener('change', async function () {
             const file = input.files?.[0];
 
             if (!file) {
@@ -1159,15 +1324,32 @@ function initPhotoAfterUploads() {
             }
 
             if (file.size > 5 * 1024 * 1024) {
-                alert('Ukuran foto maksimal 5 MB.');
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Foto terlalu besar',
+                    text: 'Ukuran setiap foto maksimal 5 MB.'
+                });
                 input.remove();
                 return;
             }
 
             if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-                alert('Foto harus berformat JPG, PNG, atau WEBP.');
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Format foto tidak didukung',
+                    text: 'Pilih foto berformat JPG, PNG, atau WEBP.'
+                });
                 input.remove();
                 return;
+            }
+
+            let uploadFile = await compressPhotoForUpload(file);
+            if (uploadFile !== file && typeof DataTransfer === 'function') {
+                const transfer = new DataTransfer();
+                transfer.items.add(uploadFile);
+                input.files = transfer.files;
+            } else if (uploadFile !== file) {
+                uploadFile = file;
             }
 
             form.querySelectorAll('input[data-after-upload="true"]').forEach(oldInput => {
@@ -1176,20 +1358,9 @@ function initPhotoAfterUploads() {
                 }
             });
 
-            const reader = new FileReader();
-
-            reader.onload = function (event) {
-                box.innerHTML = `
-                    <img src="${event.target.result}"
-                         class="w-full h-full object-cover rounded-2xl"
-                         alt="Foto sesudah dicuci">
-                `;
-
-                box.classList.remove('border-dashed');
-                box.dataset.afterPhotoSelected = 'true';
-            };
-
-            reader.readAsDataURL(file);
+            tampilkanPratinjauFoto(box, uploadFile, 'Foto sesudah dicuci');
+            box.classList.remove('border-dashed');
+            box.dataset.afterPhotoSelected = 'true';
         });
 
         form.appendChild(input);
@@ -1224,6 +1395,7 @@ function initPhotoAfterUploads() {
     });
 
     document.addEventListener('submit', function (event) {
+        if (event.defaultPrevented) return;
         const form = event.target;
 
         if (form.id !== 'form-pesanan') return;
@@ -1300,6 +1472,10 @@ function initMasterDetailOrders() {
     const cards = document.querySelectorAll('.order-card-item');
 
     if (!cards.length) return;
+
+    const detailCache = new Map();
+    let activeRequestController = null;
+    let selectedOrderId = null;
 
     const el = {
         title: document.getElementById('detail-title'),
@@ -1473,6 +1649,8 @@ function initMasterDetailOrders() {
                 img.src = '/' + String(item.foto_before).replace(/^\/+/, '');
                 img.alt = 'Foto ' + (item.nama_barang || 'barang');
                 img.className = 'w-full h-full object-cover';
+                img.loading = 'lazy';
+                img.decoding = 'async';
 
                 photoBox.appendChild(img);
             } else {
@@ -1562,14 +1740,16 @@ function initMasterDetailOrders() {
     async function pilihPesanan(card) {
         const id = card.dataset.id;
 
+        if (!id || selectedOrderId === id) return;
+        selectedOrderId = id;
+        if (activeRequestController) {
+            activeRequestController.abort();
+            activeRequestController = null;
+        }
+
         if (el.sendDocumentation) {
             el.sendDocumentation.disabled = true;
             el.sendDocumentation.onclick = null;
-        }
-
-        if (!id) {
-            console.error('ID pesanan tidak ditemukan pada kartu.');
-            return;
         }
 
         if (window.innerWidth >= 1024) {
@@ -1619,23 +1799,32 @@ function initMasterDetailOrders() {
         }
 
         try {
-            const response = await fetch(
-                '/pesanan/detail-data?id=' + encodeURIComponent(id),
-                {
-                    headers: {
-                        'Accept': 'application/json'
-                    },
-                    credentials: 'same-origin'
-                }
-            );
+            let result = detailCache.get(id);
 
-            const result = await response.json();
-
-            if (!response.ok || !result.success) {
-                throw new Error(
-                    result.message || 'Gagal memuat detail pesanan.'
+            if (!result) {
+                activeRequestController = new AbortController();
+                const response = await fetch(
+                    '/pesanan/detail-data?id=' + encodeURIComponent(id),
+                    {
+                        headers: {
+                            'Accept': 'application/json'
+                        },
+                        credentials: 'same-origin',
+                        signal: activeRequestController.signal
+                    }
                 );
+
+                result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(result.message || 'Gagal memuat detail pesanan.');
+                }
+
+                if (selectedOrderId !== id) return;
+                detailCache.set(id, result);
             }
+
+            if (selectedOrderId !== id) return;
 
             const p = result.pesanan;
             const barang = result.barang || [];
@@ -1734,6 +1923,9 @@ function initMasterDetailOrders() {
             }
 
         } catch (error) {
+            if (error.name === 'AbortError') return;
+            if (selectedOrderId === id) selectedOrderId = null;
+            activeRequestController = null;
             console.error('Gagal memuat detail pesanan:', error);
 
             if (el.title) {
@@ -1753,9 +1945,9 @@ function initMasterDetailOrders() {
     }
 
     cards.forEach(function (card) {
-        card.addEventListener('click', function () {
+        card.addEventListener('click', function (clickEvent) {
             if (window.innerWidth < 1024) {
-                if (event.target.closest('a')) {
+                if (clickEvent.target.closest('a')) {
                     return;
                 }
 
@@ -1767,42 +1959,24 @@ function initMasterDetailOrders() {
         });
     });
 
-    if (window.innerWidth >= 1024) {
-        pilihPesanan(cards[0]);
-    }
 }
 
 // 7. Order Filter
 function initOrderFilter() {
     const searchInput = document.querySelector('#order-search-input');
     const statusSelect = document.querySelector('#order-status-select');
+    const filterForm = document.querySelector('#order-filter-form');
 
-    if (!searchInput && !statusSelect) return;
+    if (!filterForm) return;
 
-    const filterHandler = () => {
-        const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
-        const status = statusSelect ? statusSelect.value : 'Semua Status';
-        const cards = document.querySelectorAll('.order-card-item');
-
-        cards.forEach(card => {
-            const text = card.innerText.toLowerCase();
-            const matchesSearch = query === '' || text.includes(query);
-
-            let matchesStatus = true;
-            if (status !== 'Semua Status') {
-                if (status === 'Diproses') {
-                    matchesStatus = text.includes('diproses') || text.includes('sedang diproses');
-                } else {
-                    matchesStatus = text.includes(status.toLowerCase());
-                }
-            }
-
-            card.style.display = (matchesSearch && matchesStatus) ? 'block' : 'none';
+    let searchTimer;
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => filterForm.requestSubmit(), 350);
         });
-    };
-
-    if (searchInput) searchInput.addEventListener('input', filterHandler);
-    if (statusSelect) statusSelect.addEventListener('change', filterHandler);
+    }
+    if (statusSelect) statusSelect.addEventListener('change', () => filterForm.requestSubmit());
 }
 
 
@@ -1849,6 +2023,10 @@ function tampilkanDokumentasiFoto(barang) {
                 ? 'Foto sebelum dicuci'
                 : 'Foto sesudah dicuci';
             img.className = 'w-full h-full object-cover';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.dataset.photoZoom = img.src;
+            img.classList.add('cursor-zoom-in');
 
             img.onerror = function () {
                 box.replaceChildren();
@@ -2152,6 +2330,21 @@ document.addEventListener('click', function (event) {
 
 document.addEventListener('DOMContentLoaded', () => {
     console.log('KickDropShoe Engine Loaded.');
+
+    document.addEventListener('click', event => {
+        const photo = event.target.closest('[data-photo-zoom]');
+        if (!photo) return;
+
+        Swal.fire({
+            imageUrl: photo.dataset.photoZoom,
+            imageAlt: photo.alt || 'Foto dokumentasi pesanan',
+            showCloseButton: true,
+            showConfirmButton: false,
+            width: 'min(92vw, 900px)',
+            background: '#0f172a',
+            customClass: { image: 'max-h-[80vh] object-contain' }
+        });
+    });
 
     const selectedData = window.TREATMENT_SELECTED || {};
 
