@@ -91,7 +91,7 @@ require_once __DIR__ . '/../layouts/header.php';
                             <?php endif; ?>
                             <p class="text-sm font-medium text-slate-500">Status: <?= htmlspecialchars($pesanan['status']) ?></p>
                             <p class="text-sm font-medium text-slate-500">Penanggung Jawab: <?= htmlspecialchars($pesanan['nama_pegawai'] ?? '-') ?></p>
-                            <p class="text-sm font-medium text-slate-500">Tanggal Selesai: <?= ($pesanan['tanggal_selesai'] === '' ? htmlspecialchars($pesanan['tanggal_selesai']) : 'Belum Selesai') ?></p>
+                            <p class="text-sm font-medium text-slate-500">Estimasi Selesai: <?= !empty($pesanan['estimasi_selesai']) ? date('d-m-Y', strtotime($pesanan['estimasi_selesai'])) : '-' ?></p>
                         </div>
                     </div>
                     <!-- Tabel Pesanan -->
@@ -161,7 +161,7 @@ require_once __DIR__ . '/../layouts/header.php';
         namaCustomer: <?= json_encode($pesanan['nama_customer']) ?>,
         noHp: <?= json_encode($pesanan['no_hp']) ?>
     };
-    async function unduhInvoiceGambar() {
+    async function unduhInvoiceGambar(tampilkanPesanSukses = true) {
         const tombol = document.querySelector('[onclick="unduhInvoiceGambar()"]');
         const invoice = document.getElementById('invoice-capture');
 
@@ -214,10 +214,25 @@ require_once __DIR__ . '/../layouts/header.php';
             link.href = canvas.toDataURL('image/png');
             link.click();
 
+            if (tampilkanPesanSukses) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Invoice diunduh',
+                    text: 'File PNG invoice berhasil dibuat.',
+                    timer: 1800,
+                    showConfirmButton: false
+                });
+            }
+
             return true;
         } catch (error) {
             console.error('Gagal membuat invoice:', error);
-            alert('Gagal membuat gambar invoice. Silakan coba kembali.');
+            Swal.fire({
+                icon: 'error',
+                title: 'Invoice gagal dibuat',
+                text: 'Gambar invoice belum berhasil dibuat. Silakan coba kembali.',
+                confirmButtonColor: '#dc2626'
+            });
             return false;
         } finally {
             tombol.disabled = false;
@@ -236,18 +251,26 @@ require_once __DIR__ . '/../layouts/header.php';
         }
 
         if (nomor.length < 10) {
-            alert('Nomor WhatsApp pelanggan tidak valid.');
+            Swal.fire({
+                icon: 'error',
+                title: 'Nomor tidak valid',
+                text: 'Nomor WhatsApp pelanggan tidak valid.'
+            });
             return;
         }
 
         const whatsapp = window.open('about:blank', '_blank');
 
         if (!whatsapp) {
-            alert('Izinkan pop-up pada browser untuk membuka WhatsApp.');
+            Swal.fire({
+                icon: 'warning',
+                title: 'WhatsApp belum terbuka',
+                text: 'Izinkan pop-up pada browser, lalu coba kirim invoice kembali.'
+            });
             return;
         }
 
-        const berhasil = await unduhInvoiceGambar();
+        const berhasil = await unduhInvoiceGambar(false);
 
         if (!berhasil) {
             whatsapp.close();

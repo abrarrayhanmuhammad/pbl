@@ -80,9 +80,9 @@ require_once __DIR__ . '/../layouts/header.php';
                         </div>
                         <div>
                             <label class="block text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">TANGGAL SELESAI</label>
-                            <input name="tgl_selesai" type="date" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-semibold text-slate-800 outline-none" placeholder="dd/mm/yyyy" value="<?= htmlspecialchars(date('Y-m-d', strtotime($pesanan['tanggal_selesai']))) ?>" <?= ($pesanan['status'] ?? '') !== 'Selesai' ? 'readonly' : '' ?>>
+                            <input name="tgl_selesai" type="date" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-semibold text-slate-800 outline-none" placeholder="dd/mm/yyyy" value="<?= !empty($pesanan['tanggal_selesai']) ? htmlspecialchars(date('Y-m-d', strtotime($pesanan['tanggal_selesai']))) : '' ?>" readonly>
                             <p class="text-[10px] text-amber-600 font-semibold mt-1.5">
-                                Tanggal selesai hanya dapat diubah jika status pesanan sudah Selesai.
+                                Dicatat otomatis saat status menjadi Selesai dan dikosongkan bila status dimundurkan ke Menunggu atau Diproses.
                             </p>
                         </div>
                         <div>
@@ -91,11 +91,11 @@ require_once __DIR__ . '/../layouts/header.php';
                         </div>
                         <div>
                             <label class="block text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">STATUS PENGERJAAN</label>
+                            <?php $statusUrutan = ['Menunggu', 'Diproses', 'Selesai', 'Diambil']; $statusAktifIndex = array_search($pesanan['status'], $statusUrutan, true); ?>
                             <select name="status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-semibold text-slate-800 outline-none" required>
-                                <option class="bg-slate-900 text-white" value="Menunggu" <?= $pesanan['status'] === 'Menunggu' ? 'selected' : '' ?>>Menunggu</option>
-                                <option class="bg-slate-900 text-white" value="Diproses" <?= $pesanan['status'] === 'Diproses' ? 'selected' : '' ?>>Sedang Diproses</option>
-                                <option class="bg-slate-900 text-white" value="Selesai" <?= $pesanan['status'] === 'Selesai' ? 'selected' : '' ?>>Selesai Diproses</option>
-                                <option class="bg-slate-900 text-white" value="Diambil" <?= $pesanan['status'] === 'Diambil' ? 'selected' : '' ?>>Diambil</option>
+                                <?php foreach ($statusUrutan as $index => $statusOption): ?>
+                                    <option class="bg-slate-900 text-white" value="<?= $statusOption ?>" <?= $pesanan['status'] === $statusOption ? 'selected' : '' ?> <?= abs($index - $statusAktifIndex) > 1 ? 'disabled' : '' ?>><?= $statusOption === 'Diproses' ? 'Sedang Diproses' : ($statusOption === 'Selesai' ? 'Selesai Diproses' : $statusOption) ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
                         <div>
@@ -170,7 +170,7 @@ require_once __DIR__ . '/../layouts/header.php';
                                 <label class="block text-[10px] font-extrabold text-slate-400 uppercase mb-2 h-7 sm:h-auto flex items-end leading-tight">FOTO BEFORE (SEBELUM)</label>
                                 <div class="upload-box-trigger border-2 border-dashed border-slate-700 rounded-2xl p-3 sm:p-4 h-28 sm:h-32 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-slate-800/40 transition">
                                     <?php if (!empty($item['foto_before'])): ?>
-                                        <img src="/<?= htmlspecialchars($item['foto_before']) ?>" alt="Foto Before" class="w-full h-full object-cover rounded-xl">
+                                        <img src="/<?= htmlspecialchars($item['foto_before']) ?>" alt="Foto Before" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-xl">
                                     <?php else: ?>
                                         <i class="fas fa-upload text-slate-400 text-base sm:text-lg mb-1"></i>
                                         <span class="text-[11px] sm:text-xs font-bold text-white">Upload Foto</span>
@@ -202,7 +202,7 @@ require_once __DIR__ . '/../layouts/header.php';
 
                                 <div class="w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200">
                                     <?php if (!empty($item['foto_before'])): ?>
-                                        <img src="/<?= htmlspecialchars($item['foto_before']) ?>" alt="Before" class="w-full h-full object-cover">
+                                        <img src="/<?= htmlspecialchars($item['foto_before']) ?>" data-photo-zoom="/<?= htmlspecialchars($item['foto_before'], ENT_QUOTES, 'UTF-8') ?>" alt="Foto Before" loading="lazy" decoding="async" class="w-full h-full object-cover cursor-zoom-in">
                                     <?php else: ?>
                                         <div class="w-full h-full flex items-center justify-center text-xs text-slate-400">
                                             Foto belum tersedia
@@ -225,7 +225,7 @@ require_once __DIR__ . '/../layouts/header.php';
                                 <div data-photo-type="after">
                                     <?php if (!empty($item['foto_sesudah'])): ?>
                                         <div class="upload-box-trigger-after w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200 cursor-pointer">
-                                            <img src="/<?= htmlspecialchars($item['foto_sesudah']) ?>" alt="Before" class="w-full h-full object-cover">
+                                            <img src="/<?= htmlspecialchars($item['foto_sesudah']) ?>" data-photo-zoom="/<?= htmlspecialchars($item['foto_sesudah'], ENT_QUOTES, 'UTF-8') ?>" alt="Foto After" loading="lazy" decoding="async" class="w-full h-full object-cover cursor-zoom-in">
                                         </div>
                                     <?php else: ?>
                                         <div class="upload-box-trigger-after w-full h-44 border-2 border-dashed border-slate-300 rounded-2xl flex flex-col items-center justify-center text-center p-4 hover:bg-slate-50 cursor-pointer">
@@ -313,7 +313,7 @@ require_once __DIR__ . '/../layouts/header.php';
                         <?= htmlspecialchars($pesanan['metode_bayar'] ?? '-') ?>
                     </span>
                 </div>
-                <a href="/pesanan" class="px-4 md:px-6 py-2.5 md:py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold rounded-xl text-xs transition inline-flex items-center">Batal</a>
+                <button type="button" id="btn-batal" class="px-4 md:px-6 py-2.5 md:py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold rounded-xl text-xs transition">Batal</button>
                 <button type="submit" class="flex-1 sm:flex-none justify-center px-4 md:px-6 py-2.5 md:py-3 bg-brand-yellow hover:bg-brand-yellowHover text-slate-900 font-extrabold rounded-xl text-xs transition shadow-lg shadow-brand-yellow/30 flex items-center gap-2">
                     <i class="fas fa-check-circle"></i> <span class="whitespace-nowrap">Simpan Perubahan</span>
                 </button>
@@ -322,6 +322,17 @@ require_once __DIR__ . '/../layouts/header.php';
         </form>
     </main>
 </div>
+<?php if (isset($_SESSION['error'])): ?>
+    <script>
+        Swal.fire({
+            icon: 'error',
+            title: 'Pesanan belum diperbarui',
+            text: <?= json_encode($_SESSION['error']) ?>,
+            confirmButtonColor: '#dc2626'
+        });
+    </script>
+    <?php unset($_SESSION['error']); ?>
+<?php endif; ?>
 <script>
     window.PRICELIST_DATA = <?= json_encode(
                                 array_reduce(
@@ -413,5 +424,23 @@ require_once __DIR__ . '/../layouts/header.php';
 
                                     return $result;
                                 }, [])) ?>;
+
+    document.getElementById('btn-batal').addEventListener('click', function() {
+        Swal.fire({
+            title: 'Batalkan Edit Pesanan?',
+            text: 'Data yang sudah kamu isi akan hilang jika belum disimpan.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Batalkan',
+            cancelButtonText: 'Lanjut Mengisi',
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#64748b',
+            reverseButtons: true
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = '/pesanan';
+            }
+        });
+    });
 </script>
 <?php require_once __DIR__ . '/../layouts/footer.php'; ?>

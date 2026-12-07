@@ -68,7 +68,7 @@ require_once __DIR__ . '/../layouts/header.php';
 
                     <div class="flex justify-between py-1 border-b border-slate-100">
                         <span class="text-slate-400">Tanggal Selesai:</span>
-                        <span class="font-bold text-slate-500">
+                        <span id="detail-tanggal-selesai" class="font-bold text-slate-500">
                             <?= !empty($pesanan['tanggal_selesai'])
                                 ? htmlspecialchars((new IntlDateFormatter('id_ID', IntlDateFormatter::LONG, IntlDateFormatter::NONE, 'Asia/Jakarta', IntlDateFormatter::GREGORIAN, 'dd MMMM yyyy'))->format(strtotime($pesanan['tanggal_selesai'])))
                                 : 'Belum Selesai' ?>
@@ -90,11 +90,11 @@ require_once __DIR__ . '/../layouts/header.php';
                     <div class="w-full">
                         <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-2 text-left">STATUS SAAT INI</label>
                         <div class="relative w-full">
+                            <?php $statusUrutan = ['Menunggu', 'Diproses', 'Selesai', 'Diambil']; $statusAktifIndex = array_search($pesanan['status'], $statusUrutan, true); ?>
                             <select id="detail-status-select" data-order-id="<?= (int) $pesanan['id_pesanan'] ?>" class=" w-full appearance-none bg-slate-800/80 border border-slate-700/80 text-white font-bold text-xs sm:text-sm rounded-xl px-4 py-3 pr-10 outline-none focus:border-brand-yellow text-left transition cursor-pointer">
-                                <option class="bg-slate-900 text-white" value="Menunggu" <?= $pesanan['status'] === 'Menunggu' ? 'selected' : '' ?>>Menunggu</option>
-                                <option class="bg-slate-900 text-white" value="Diproses" <?= $pesanan['status'] === 'Diproses' ? 'selected' : '' ?>>Sedang Diproses</option>
-                                <option class="bg-slate-900 text-white" value="Selesai" <?= $pesanan['status'] === 'Selesai' ? 'selected' : '' ?>>Selesai Diproses</option>
-                                <option class="bg-slate-900 text-white" value="Diambil" <?= $pesanan['status'] === 'Diambil' ? 'selected' : '' ?>>Diambil</option>
+                                <?php foreach ($statusUrutan as $index => $statusOption): ?>
+                                    <option class="bg-slate-900 text-white" value="<?= $statusOption ?>" <?= $pesanan['status'] === $statusOption ? 'selected' : '' ?> <?= abs($index - $statusAktifIndex) > 1 ? 'disabled' : '' ?>><?= $statusOption === 'Diproses' ? 'Sedang Diproses' : ($statusOption === 'Selesai' ? 'Selesai Diproses' : $statusOption) ?></option>
+                                <?php endforeach; ?>
                             </select>
                             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400">
                                 <i class="fas fa-chevron-down text-xs"></i>
@@ -118,7 +118,7 @@ require_once __DIR__ . '/../layouts/header.php';
 
                             <div class="w-14 h-14 sm:w-16 sm:h-16 shrink-0 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 border border-slate-200 overflow-hidden">
                                 <?php if (!empty($item['foto_before'])): ?>
-                                    <img src="/<?= htmlspecialchars($item['foto_before']) ?>" alt="Foto barang" class="w-full h-full object-cover">
+                                    <img src="/<?= htmlspecialchars($item['foto_before']) ?>" alt="Foto barang" loading="lazy" decoding="async" class="w-full h-full object-cover">
                                 <?php else: ?>
                                     <i class="fas fa-tshirt text-lg"></i>
                                 <?php endif; ?>
@@ -173,7 +173,7 @@ require_once __DIR__ . '/../layouts/header.php';
 
                             <div class="w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200">
                                 <?php if (!empty($item['foto_before'])): ?>
-                                    <img src="/<?= htmlspecialchars($item['foto_before']) ?>" alt="Before" class="w-full h-full object-cover">
+                                    <img src="/<?= htmlspecialchars($item['foto_before']) ?>" data-photo-zoom="/<?= htmlspecialchars($item['foto_before'], ENT_QUOTES, 'UTF-8') ?>" alt="Foto Before" loading="lazy" decoding="async" class="w-full h-full object-cover cursor-zoom-in">
                                 <?php else: ?>
                                     <div class="w-full h-full flex items-center justify-center text-xs text-slate-400">
                                         Foto belum tersedia
@@ -194,7 +194,7 @@ require_once __DIR__ . '/../layouts/header.php';
 
                             <div class="w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200">
                                 <?php if (!empty($item['foto_sesudah'])): ?>
-                                    <img src="/<?= htmlspecialchars($item['foto_sesudah']) ?>" alt="After" class="w-full h-full object-cover">
+                                    <img src="/<?= htmlspecialchars($item['foto_sesudah']) ?>" data-photo-zoom="/<?= htmlspecialchars($item['foto_sesudah'], ENT_QUOTES, 'UTF-8') ?>" alt="Foto After" loading="lazy" decoding="async" class="w-full h-full object-cover cursor-zoom-in">
                                 <?php else: ?>
                                     <div class="upload-box-trigger w-full h-44 border-2 border-dashed border-slate-300 rounded-2xl flex flex-col items-center justify-center text-center p-4 hover:bg-slate-50 cursor-pointer">
                                         <p class="text-[10px] text-slate-400 mt-1">
@@ -279,19 +279,57 @@ require_once __DIR__ . '/../layouts/header.php';
                 }
 
                 statusSebelumnya = statusBaru;
+                if (Object.prototype.hasOwnProperty.call(result, 'tanggal_selesai')) {
+                    const elemenTanggalSelesai = document.getElementById('detail-tanggal-selesai');
+                    if (elemenTanggalSelesai) {
+                        if (result.tanggal_selesai) {
+                            const tanggalSelesai = new Date(`${result.tanggal_selesai}T00:00:00+07:00`);
+                            elemenTanggalSelesai.textContent = new Intl.DateTimeFormat('id-ID', {
+                                day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta'
+                            }).format(tanggalSelesai);
+                        } else {
+                            elemenTanggalSelesai.textContent = 'Belum Selesai';
+                        }
+                    }
+                }
+                const urutanStatus = ['Menunggu', 'Diproses', 'Selesai', 'Diambil'];
+                const indeksStatus = urutanStatus.indexOf(statusBaru);
+                Array.from(statusSelect.options).forEach((option) => {
+                    const indeksOption = urutanStatus.indexOf(option.value);
+                    option.disabled = Math.abs(indeksOption - indeksStatus) > 1;
+                });
                 statusMessage.textContent = 'Status berhasil diperbarui.';
                 statusMessage.className = 'mt-2 text-xs text-green-400';
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Status diperbarui',
+                    text: result.message || 'Status pesanan berhasil diperbarui.',
+                    timer: 1800,
+                    showConfirmButton: false
+                });
             } catch (error) {
                 statusSelect.value = statusSebelumnya;
-                statusMessage.textContent = error.message || 'Terjadi kesalahan.';
+                const pesanAman = error.name === 'TypeError'
+                    ? 'Koneksi bermasalah. Periksa jaringan lalu coba lagi.'
+                    : (error.name === 'SyntaxError' || error.message === 'Gagal memperbarui status pesanan.'
+                        ? 'Status gagal diperbarui. Silakan coba lagi.'
+                        : (error.message || 'Status gagal diperbarui. Silakan coba lagi.'));
+                statusMessage.textContent = pesanAman;
                 statusMessage.className = 'mt-2 text-xs text-red-400';
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Status belum berubah',
+                    text: pesanAman,
+                    confirmButtonColor: '#dc2626'
+                });
             } finally {
                 statusSelect.disabled = false;
             }
         });
     }
 
-    document.getElementById('form-hapus-pesanan').addEventListener('submit', function(e) {
+    const formHapusPesanan = document.getElementById('form-hapus-pesanan');
+    formHapusPesanan?.addEventListener('submit', function(e) {
         e.preventDefault();
 
         const form = this;
@@ -399,7 +437,22 @@ require_once __DIR__ . '/../layouts/header.php';
 
         const urlWhatsApp = `https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`;
 
-        window.open(urlWhatsApp, '_blank', 'noopener,noreferrer');
+        const whatsapp = window.open(urlWhatsApp, '_blank', 'noopener,noreferrer');
+        if (!whatsapp) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'WhatsApp belum terbuka',
+                text: 'Izinkan pop-up pada browser, lalu coba kembali.'
+            });
+            return;
+        }
+
+        Swal.fire({
+            icon: 'success',
+            title: 'Pesan dokumentasi siap',
+            text: 'WhatsApp sudah dibuka. Periksa pesan dan foto sebelum mengirimnya.',
+            confirmButtonColor: '#16a34a'
+        });
     }
 </script>
 <?php require_once __DIR__ . '/../layouts/footer.php'; ?>

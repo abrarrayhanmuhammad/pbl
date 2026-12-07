@@ -274,7 +274,7 @@ $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'
 
             <div>
                 <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">Email</label>
-                <input type="email" name="email" value="<?= $emailLama ?>" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-400" placeholder="nama@email.com">
+                <input type="email" name="email" required value="<?= $emailLama ?>" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-400" placeholder="nama@email.com">
             </div>
 
             <div class="grid grid-cols-2 gap-3">
@@ -332,8 +332,8 @@ $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'
             </div>
 
             <div>
-                <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">Email (Opsional)</label>
-                <input type="email" name="email" id="edit-email" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-400">
+                <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">Email</label>
+                <input type="email" name="email" id="edit-email" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-400">
             </div>
 
             <div>

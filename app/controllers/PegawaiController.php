@@ -23,6 +23,19 @@ class PegawaiController
         require_once __DIR__ . '/../views/akun/akun.php';
     }
 
+    private function pastikanSuperadmin(): void
+    {
+        if (empty($_SESSION['id_pegawai'])) {
+            header('Location: /login');
+            exit;
+        }
+
+        if (strtolower(trim((string) ($_SESSION['role'] ?? ''))) !== 'superadmin') {
+            http_response_code(403);
+            exit('Akses ditolak.');
+        }
+    }
+
     public function updatePassword(): void
     {
         if (!isset($_SESSION['id_pegawai'])) {
@@ -125,10 +138,7 @@ class PegawaiController
 
     public function tambahKaryawan(): void
     {
-        if (!isset($_SESSION['id_pegawai'], $_SESSION['role']) || $_SESSION['role'] !== 'superadmin') {
-            header('Location: /login');
-            exit;
-        }
+        $this->pastikanSuperadmin();
 
         $limit = 5;
         $totalData = $this->pegawaiModel->countAllPegawai();
@@ -152,10 +162,7 @@ class PegawaiController
 
     public function simpanKaryawan(): void
     {
-        if (!isset($_SESSION['id_pegawai'])) {
-            header('Location: /login');
-            exit;
-        }
+        $this->pastikanSuperadmin();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(405);
@@ -185,9 +192,9 @@ class PegawaiController
             'email' => $email,
         ];
 
-        if ($nama === '' || $uname === '' || $password === '') {
+        if ($nama === '' || $uname === '' || $password === '' || $email === '') {
             $this->gagalTambahKaryawan(
-                'Nama lengkap, username, dan password wajib diisi.',
+                'Nama lengkap, username, email, dan password wajib diisi.',
                 $oldInput
             );
         }
@@ -213,7 +220,7 @@ class PegawaiController
             );
         }
 
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->gagalTambahKaryawan(
                 'Format email tidak valid.',
                 $oldInput
@@ -236,21 +243,19 @@ class PegawaiController
                 );
             }
 
-            if ($email !== '') {
-                $stmt = $this->db->prepare("
-                    SELECT id_pegawai
-                    FROM pegawai
-                    WHERE email = ?
-                ");
+            $stmt = $this->db->prepare("
+                SELECT id_pegawai
+                FROM pegawai
+                WHERE email = ?
+            ");
 
-                $stmt->execute([$email]);
+            $stmt->execute([$email]);
 
-                if ($stmt->fetch(PDO::FETCH_ASSOC)) {
-                    $this->gagalTambahKaryawan(
-                        'Email sudah terdaftar.',
-                        $oldInput
-                    );
-                }
+            if ($stmt->fetch(PDO::FETCH_ASSOC)) {
+                $this->gagalTambahKaryawan(
+                    'Email sudah terdaftar.',
+                    $oldInput
+                );
             }
 
             $passwordHash = password_hash($password, PASSWORD_DEFAULT);
@@ -266,7 +271,7 @@ class PegawaiController
                 $nama,
                 $uname,
                 $role,
-                $email !== '' ? $email : null,
+                $email,
                 $passwordHash
             ]);
 
@@ -308,10 +313,7 @@ class PegawaiController
 
     public function updateKaryawan(): void
     {
-        if (!isset($_SESSION['id_pegawai'])) {
-            header('Location: /login');
-            exit;
-        }
+        $this->pastikanSuperadmin();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(405);
@@ -341,8 +343,8 @@ class PegawaiController
             exit;
         }
 
-        if ($nama === '' || $uname === '') {
-            $_SESSION['error'] = 'Nama lengkap dan username wajib diisi.';
+        if ($nama === '' || $uname === '' || $email === '') {
+            $_SESSION['error'] = 'Nama lengkap, username, dan email wajib diisi.';
             header('Location: /tambah/karyawan');
             exit;
         }
@@ -353,7 +355,7 @@ class PegawaiController
             exit;
         }
 
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $_SESSION['error'] = 'Format email tidak valid.';
             header('Location: /tambah/karyawan');
             exit;
@@ -387,20 +389,18 @@ class PegawaiController
             exit;
         }
 
-        if ($email !== '') {
-            $stmt = $this->db->prepare("
-                SELECT id_pegawai
-                FROM pegawai
-                WHERE email = ? AND id_pegawai != ?
-            ");
+        $stmt = $this->db->prepare("
+            SELECT id_pegawai
+            FROM pegawai
+            WHERE email = ? AND id_pegawai != ?
+        ");
 
-            $stmt->execute([$email, $idPegawai]);
+        $stmt->execute([$email, $idPegawai]);
 
-            if ($stmt->fetch()) {
-                $_SESSION['error'] = 'Email sudah terdaftar.';
-                header('Location: /tambah/karyawan');
-                exit;
-            }
+        if ($stmt->fetch()) {
+            $_SESSION['error'] = 'Email sudah terdaftar.';
+            header('Location: /tambah/karyawan');
+            exit;
         }
 
         if ($password !== '' && strlen($password) < 8) {
@@ -415,37 +415,72 @@ class PegawaiController
             exit;
         }
 
-        if ($password !== '') {
-            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $idPegawai = (int) $idPegawai;
+        $currentUserId = (int) $_SESSION['id_pegawai'];
+        if ($idPegawai === $currentUserId && $role !== 'superadmin') {
+            $_SESSION['error'] = 'Ubah peran akun sendiri melalui superadmin lain agar akses pengelolaan tetap tersedia.';
+            header('Location: /tambah/karyawan');
+            exit;
+        }
 
-            $stmt = $this->db->prepare("
-                UPDATE pegawai
-                SET nama = ?, uname = ?, role = ?, email = ?, password = ?
-                WHERE id_pegawai = ?
-            ");
+        try {
+            $this->db->beginTransaction();
+            // Serialisasi perubahan pegawai agar dua aksi bersamaan tidak menghapus superadmin terakhir.
+            $this->db->exec('LOCK TABLE pegawai IN SHARE ROW EXCLUSIVE MODE');
 
-            $berhasil = $stmt->execute([
-                $nama,
-                $uname,
-                $role,
-                $email !== '' ? $email : null,
-                $passwordHash,
-                $idPegawai
-            ]);
-        } else {
-            $stmt = $this->db->prepare("
-                UPDATE pegawai
-                SET nama = ?, uname = ?, role = ?, email = ?
-                WHERE id_pegawai = ?
-            ");
+            $stmtRole = $this->db->prepare(
+                'SELECT role FROM pegawai WHERE id_pegawai = ? FOR UPDATE'
+            );
+            $stmtRole->execute([$idPegawai]);
+            $roleLama = $stmtRole->fetchColumn();
 
-            $berhasil = $stmt->execute([
-                $nama,
-                $uname,
-                $role,
-                $email !== '' ? $email : null,
-                $idPegawai
-            ]);
+            if ($roleLama === false) {
+                $this->db->rollBack();
+                $_SESSION['error'] = 'Data karyawan tidak ditemukan.';
+                header('Location: /tambah/karyawan');
+                exit;
+            }
+
+            if ($roleLama === 'superadmin' && $role !== 'superadmin') {
+                $jumlahSuperadmin = (int) $this->db
+                    ->query("SELECT COUNT(*) FROM pegawai WHERE role = 'superadmin'")
+                    ->fetchColumn();
+
+                if ($jumlahSuperadmin <= 1) {
+                    $this->db->rollBack();
+                    $_SESSION['error'] = 'Peran superadmin terakhir tidak dapat diubah.';
+                    header('Location: /tambah/karyawan');
+                    exit;
+                }
+            }
+
+            if ($password !== '') {
+                $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+                $stmt = $this->db->prepare(
+                    'UPDATE pegawai SET nama = ?, uname = ?, role = ?, email = ?, password = ? WHERE id_pegawai = ?'
+                );
+                $berhasil = $stmt->execute([$nama, $uname, $role, $email, $passwordHash, $idPegawai]);
+            } else {
+                $stmt = $this->db->prepare(
+                    'UPDATE pegawai SET nama = ?, uname = ?, role = ?, email = ? WHERE id_pegawai = ?'
+                );
+                $berhasil = $stmt->execute([$nama, $uname, $role, $email, $idPegawai]);
+            }
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('Gagal memperbarui karyawan: ' . $e->getMessage());
+            $_SESSION['error'] = 'Data karyawan belum berhasil diperbarui. Silakan coba lagi.';
+            header('Location: /tambah/karyawan');
+            exit;
+        }
+
+        if ($idPegawai === $currentUserId && $berhasil) {
+            $_SESSION['nama'] = $nama;
+            $_SESSION['role'] = $role;
         }
 
         if ($berhasil) {
@@ -473,15 +508,7 @@ class PegawaiController
 
     public function hapusKaryawan(): void
     {
-        if (!isset($_SESSION['id_pegawai'])) {
-            header('Location: /login');
-            exit;
-        }
-
-        if (($_SESSION['role'] ?? '') !== 'superadmin') {
-            http_response_code(403);
-            exit('Anda tidak memiliki akses untuk menghapus karyawan.');
-        }
+        $this->pastikanSuperadmin();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(405);
@@ -515,19 +542,38 @@ class PegawaiController
         }
 
         try {
+            $this->db->beginTransaction();
+            // Gunakan lock yang sama seperti aksi ubah peran agar hitungannya konsisten.
+            $this->db->exec('LOCK TABLE pegawai IN SHARE ROW EXCLUSIVE MODE');
+
             $stmt = $this->db->prepare("
                 SELECT id_pegawai, nama, role
                 FROM pegawai
                 WHERE id_pegawai = ?
+                FOR UPDATE
             ");
 
             $stmt->execute([$idPegawai]);
             $pegawai = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$pegawai) {
+                $this->db->rollBack();
                 $_SESSION['error'] = 'Data karyawan tidak ditemukan.';
                 header('Location: /tambah/karyawan');
                 exit;
+            }
+
+            if ($pegawai['role'] === 'superadmin') {
+                $jumlahSuperadmin = (int) $this->db
+                    ->query("SELECT COUNT(*) FROM pegawai WHERE role = 'superadmin'")
+                    ->fetchColumn();
+
+                if ($jumlahSuperadmin <= 1) {
+                    $this->db->rollBack();
+                    $_SESSION['error'] = 'Superadmin terakhir tidak dapat dihapus.';
+                    header('Location: /tambah/karyawan');
+                    exit;
+                }
             }
 
             $stmt = $this->db->prepare("
@@ -536,6 +582,7 @@ class PegawaiController
             ");
 
             $berhasil = $stmt->execute([$idPegawai]);
+            $this->db->commit();
 
             if ($berhasil && $stmt->rowCount() > 0) {
                 $_SESSION['success'] = 'Karyawan ' . $pegawai['nama'] . ' berhasil dihapus.';
@@ -553,8 +600,12 @@ class PegawaiController
             } else {
                 $_SESSION['error'] = 'Karyawan gagal dihapus.';
             }
-        } catch (PDOException $e) {
-            $_SESSION['error'] = 'Karyawan gagal dihapus karena masih memiliki data yang terhubung atau terjadi kesalahan database.';
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('Gagal menghapus karyawan: ' . $e->getMessage());
+            $_SESSION['error'] = 'Karyawan belum berhasil dihapus. Pastikan data tidak masih terhubung, lalu coba lagi.';
         }
 
         header('Location: /tambah/karyawan');

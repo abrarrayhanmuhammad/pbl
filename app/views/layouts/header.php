@@ -6,7 +6,13 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+if (
+    !isset($_SESSION['csrf_token']) ||
+    !is_string($_SESSION['csrf_token']) ||
+    !preg_match('/^[a-f0-9]{64}$/', $_SESSION['csrf_token'])
+) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 $user_role = $user_role ?? ($_SESSION['role'] ?? 'superadmin');
 $user_name = $user_name ?? ($_SESSION['nama'] ?? ($user_role === 'karyawan' ? 'Bagas (Karyawan)' : 'Super Admin'));
 $nama_lengkap = $_SESSION['nama'] ?? 'Superadmin';

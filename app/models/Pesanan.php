@@ -9,26 +9,50 @@ class Pesanan
         $this->db = $db;
     }
 
-    public function getAllPesanan(): array
+    public function getAllPesanan(int $limit = 20, int $offset = 0, string $search = '', string $status = ''): array
     {
         $sql = "
+        WITH halaman_pesanan AS (
+            SELECT
+                p.id_pesanan,
+                p.kode_pesanan,
+                c.nama AS nama_customer,
+                c.no_hp,
+                p.tanggal_masuk,
+                p.tanggal_selesai,
+                p.status,
+                p.status_bayar,
+                p.total_bayar
+            FROM pesanan p
+            JOIN customer c ON c.id_customer = p.id_customer
+            WHERE (:search_empty = '' OR p.kode_pesanan ILIKE :search_pattern OR c.nama ILIKE :customer_pattern)
+              AND (:status_empty = '' OR p.status = :status_filter)
+            ORDER BY
+                CASE p.status
+                    WHEN 'Menunggu' THEN 1
+                    WHEN 'Diproses' THEN 2
+                    WHEN 'Selesai' THEN 3
+                    WHEN 'Diambil' THEN 4
+                END ASC,
+                p.tanggal_masuk DESC,
+                p.id_pesanan DESC
+            LIMIT :limit OFFSET :offset
+        )
         SELECT
             p.id_pesanan,
             p.kode_pesanan,
-            c.nama AS nama_customer,
-            c.no_hp,
+            p.nama_customer,
+            p.no_hp,
             p.tanggal_masuk,
             p.tanggal_selesai,
             p.status,
             p.status_bayar,
             p.total_bayar,
-            COUNT(DISTINCT dp.id_detail_pesanan) AS jumlah_barang,
+            COUNT(dp.id_detail_pesanan) AS jumlah_barang,
             STRING_AGG(DISTINCT jb.nama_jenis, ', ') AS jenis_barang,
             STRING_AGG(DISTINCT l.nama_layanan, ', ') AS nama_layanan,
             STRING_AGG(DISTINCT pk.nama_paket, ', ') AS nama_paket
-        FROM pesanan p
-        JOIN customer c
-            ON c.id_customer = p.id_customer
+        FROM halaman_pesanan p
         LEFT JOIN detail_pesanan dp
             ON dp.id_pesanan = p.id_pesanan
         LEFT JOIN layanan l
@@ -40,27 +64,55 @@ class Pesanan
         GROUP BY
             p.id_pesanan,
             p.kode_pesanan,
-            c.nama,
-            c.no_hp,
+            p.nama_customer,
+            p.no_hp,
             p.tanggal_masuk,
             p.tanggal_selesai,
             p.status,
             p.status_bayar,
             p.total_bayar
         ORDER BY
-            CASE status
+            CASE p.status
                 WHEN 'Menunggu' THEN 1
                 WHEN 'Diproses' THEN 2
                 WHEN 'Selesai' THEN 3
                 WHEN 'Diambil' THEN 4
             END ASC,
-        tanggal_masuk DESC;
+        p.tanggal_masuk DESC,
+        p.id_pesanan DESC;
     ";
 
         $stmt = $this->db->prepare($sql);
+        $stmt->bindValue(':search_empty', $search);
+        $stmt->bindValue(':search_pattern', '%' . $search . '%');
+        $stmt->bindValue(':customer_pattern', '%' . $search . '%');
+        $stmt->bindValue(':status_empty', $status);
+        $stmt->bindValue(':status_filter', $status);
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function countPesanan(string $search = '', string $status = ''): int
+    {
+        $stmt = $this->db->prepare("
+            SELECT COUNT(*)
+            FROM pesanan p
+            JOIN customer c ON c.id_customer = p.id_customer
+            WHERE (:search_empty = '' OR p.kode_pesanan ILIKE :search_pattern OR c.nama ILIKE :customer_pattern)
+              AND (:status_empty = '' OR p.status = :status_filter)
+        ");
+        $stmt->execute([
+            'search_empty' => $search,
+            'search_pattern' => '%' . $search . '%',
+            'customer_pattern' => '%' . $search . '%',
+            'status_empty' => $status,
+            'status_filter' => $status,
+        ]);
+
+        return (int) $stmt->fetchColumn();
     }
 
     public function getRingkasanBulanan(): array

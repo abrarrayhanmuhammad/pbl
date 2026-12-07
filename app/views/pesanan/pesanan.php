@@ -16,24 +16,24 @@ require_once __DIR__ . '/../layouts/header.php';
         <div class="p-4 lg:p-8 flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-81px)] lg:overflow-hidden pb-36 lg:pb-8">
             <!-- Left Panel: Daftar Pesanan -->
             <div class="w-full lg:w-[380px] flex flex-col gap-4 shrink-0 lg:h-full lg:overflow-hidden">
-                <div class="space-y-3 shrink-0">
+                <form id="order-filter-form" method="GET" action="/pesanan" class="space-y-3 shrink-0">
                     <div class="relative">
                         <i class="fas fa-search absolute left-4 top-3.5 text-slate-400 text-sm"></i>
-                        <input type="text" id="order-search-input" class="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-yellow" placeholder="Cari Kode Pesanan / Nama Customer...">
+                        <input type="text" id="order-search-input" name="q" value="<?= htmlspecialchars($searchPesanan, ENT_QUOTES, 'UTF-8') ?>" class="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-yellow" placeholder="Cari Kode Pesanan / Nama Customer..." autocomplete="off">
                     </div>
                     <div class="flex gap-2">
-                        <select id="order-status-select" class="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 outline-none">
-                            <option>Semua Status</option>
-                            <option>Menunggu</option>
-                            <option>Diproses</option>
-                            <option>Selesai</option>
-                            <option>Diambil</option>
+                        <select id="order-status-select" name="status" class="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 outline-none">
+                            <option value="" <?= $statusFilter === '' ? 'selected' : '' ?>>Semua Status</option>
+                            <option value="Menunggu" <?= $statusFilter === 'Menunggu' ? 'selected' : '' ?>>Menunggu</option>
+                            <option value="Diproses" <?= $statusFilter === 'Diproses' ? 'selected' : '' ?>>Diproses</option>
+                            <option value="Selesai" <?= $statusFilter === 'Selesai' ? 'selected' : '' ?>>Selesai</option>
+                            <option value="Diambil" <?= $statusFilter === 'Diambil' ? 'selected' : '' ?>>Diambil</option>
                         </select>
-                        <button class="w-10 h-10 bg-brand-darkCard text-white rounded-xl flex items-center justify-center text-xs font-bold shadow-sm">
+                        <button type="submit" class="w-10 h-10 bg-brand-darkCard text-white rounded-xl flex items-center justify-center text-xs font-bold shadow-sm" aria-label="Terapkan filter">
                             <i class="fas fa-filter"></i>
                         </button>
                     </div>
-                </div>
+                </form>
 
                 <div class="flex-1 lg:overflow-y-auto space-y-3 lg:pr-1">
                     <?php if (!empty($dataPesanan)): ?>
@@ -87,6 +87,22 @@ require_once __DIR__ . '/../layouts/header.php';
                         </div>
                     <?php endif; ?>
                 </div>
+                <?php if ($totalHalaman > 1): ?>
+                    <nav class="flex items-center justify-between gap-2 shrink-0 pt-2" aria-label="Navigasi halaman pesanan">
+                        <?php
+                        $buatUrlHalaman = static function (int $nomor) use ($searchPesanan, $statusFilter): string {
+                            return '/pesanan?' . http_build_query([
+                                'q' => $searchPesanan,
+                                'status' => $statusFilter,
+                                'page' => $nomor,
+                            ]);
+                        };
+                        ?>
+                        <a href="<?= htmlspecialchars($buatUrlHalaman(max(1, $halamanAktif - 1)), ENT_QUOTES, 'UTF-8') ?>" class="px-3 py-2 rounded-lg border text-xs font-bold <?= $halamanAktif <= 1 ? 'pointer-events-none opacity-40' : 'hover:bg-slate-50' ?>" aria-label="Halaman sebelumnya">Sebelumnya</a>
+                        <span class="text-xs text-slate-500">Halaman <?= (int) $halamanAktif ?> dari <?= (int) $totalHalaman ?> · <?= (int) $totalPesanan ?> pesanan</span>
+                        <a href="<?= htmlspecialchars($buatUrlHalaman(min($totalHalaman, $halamanAktif + 1)), ENT_QUOTES, 'UTF-8') ?>" class="px-3 py-2 rounded-lg border text-xs font-bold <?= $halamanAktif >= $totalHalaman ? 'pointer-events-none opacity-40' : 'hover:bg-slate-50' ?>" aria-label="Halaman berikutnya">Berikutnya</a>
+                    </nav>
+                <?php endif; ?>
             </div>
 
             <!-- Right Panel: Desktop Master-Detail View (100% Persis Desain Asli Dekstop) -->
@@ -253,7 +269,8 @@ require_once __DIR__ . '/../layouts/header.php';
     <?php unset($_SESSION['warning']); ?>
 <?php endif; ?>
 <script>
-    document.getElementById('form-hapus-pesanan').addEventListener('submit', function(e) {
+    const formHapusPesanan = document.getElementById('form-hapus-pesanan');
+    formHapusPesanan?.addEventListener('submit', function(e) {
         e.preventDefault();
 
         const form = this;

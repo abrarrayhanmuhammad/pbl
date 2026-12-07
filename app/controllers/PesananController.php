@@ -6,6 +6,7 @@ require_once __DIR__ . '/../models/Layanan.php';
 require_once __DIR__ . '/../models/TreatmentTambahan.php';
 require_once __DIR__ . '/../models/Customer.php';
 require_once __DIR__ . '/../models/LogAktivitas.php';
+require_once __DIR__ . '/../models/DetailPesanan.php';
 
 class PesananController
 {
@@ -16,6 +17,7 @@ class PesananController
     private TreatmentTambahan $treatmentTambahanModel;
     private Customer $customerModel;
     private LogAktivitas $logModel;
+    private DetailPesanan $detailPesananModel;
 
     public function __construct(PDO $db)
     {
@@ -26,6 +28,7 @@ class PesananController
         $this->treatmentTambahanModel = new TreatmentTambahan($db);
         $this->customerModel = new Customer($db);
         $this->logModel = new LogAktivitas($db);
+        $this->detailPesananModel = new DetailPesanan($db);
     }
 
     public function index(): void
@@ -35,7 +38,26 @@ class PesananController
             exit;
         }
 
-        $dataPesanan = $this->pesananModel->getAllPesanan();
+        $searchPesanan = trim((string) ($_GET['q'] ?? ''));
+        $statusFilter = (string) ($_GET['status'] ?? '');
+        $statusValid = ['', 'Menunggu', 'Diproses', 'Selesai', 'Diambil'];
+        if (!in_array($statusFilter, $statusValid, true)) {
+            $statusFilter = '';
+        }
+
+        $limitPesanan = 20;
+        $totalPesanan = $this->pesananModel->countPesanan($searchPesanan, $statusFilter);
+        $totalHalaman = max(1, (int) ceil($totalPesanan / $limitPesanan));
+        $halamanAktif = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, [
+            'options' => ['default' => 1, 'min_range' => 1],
+        ]);
+        $halamanAktif = min($halamanAktif, $totalHalaman);
+        $dataPesanan = $this->pesananModel->getAllPesanan(
+            $limitPesanan,
+            ($halamanAktif - 1) * $limitPesanan,
+            $searchPesanan,
+            $statusFilter
+        );
 
         require_once __DIR__ . '/../views/pesanan/pesanan.php';
     }
@@ -69,8 +91,7 @@ class PesananController
         }
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            http_response_code(405);
-            exit('Metode tidak diizinkan.');
+            $this->redirectWithPesananError('Permintaan tidak dapat diproses. Silakan coba kembali.', '/pesanan');
         }
 
         if (
@@ -78,7 +99,7 @@ class PesananController
             !is_string($_POST['csrf_token'] ?? null) ||
             !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
         ) {
-            exit('Token keamanan tidak valid.');
+            $this->redirectWithPesananError('Sesi formulir sudah berakhir. Muat ulang halaman lalu coba lagi.', '/pesanan/tambah');
         }
 
         $nama = trim($_POST['nama_pelanggan'] ?? '');
@@ -115,19 +136,19 @@ class PesananController
             !preg_match('/^[0-9+\-\s]{8,15}$/', $noWa) ||
             !$validDate($tglMasuk)
         ) {
-            exit('Nama, nomor WhatsApp, atau tanggal masuk tidak valid.');
+            $this->redirectWithPesananError('Periksa nama pelanggan, nomor WhatsApp, dan tanggal masuk.', '/pesanan/tambah');
         }
 
         if ($tglSelesai !== null && $tglSelesai !== '') {
             if (!$validDate($tglSelesai) || $tglSelesai < $tglMasuk) {
-                exit('Tanggal selesai tidak valid.');
+                $this->redirectWithPesananError('Tanggal selesai harus sama atau setelah tanggal masuk.', '/pesanan/tambah');
             }
         } else {
             $tglSelesai = null;
         }
 
         if (!in_array($metodeBayar, ['Cash', 'Transfer', 'QRIS'], true)) {
-            exit('Metode pembayaran tidak valid.');
+            $this->redirectWithPesananError('Pilih metode pembayaran yang tersedia.', '/pesanan/tambah');
         }
 
         if (
@@ -141,14 +162,14 @@ class PesananController
             !is_array($treatments) ||
             !is_array($catatan)
         ) {
-            exit('Data barang tidak valid.');
+            $this->redirectWithPesananError('Data barang belum lengkap atau jumlah barang melewati batas.', '/pesanan/tambah');
         }
 
         $itemIds = array_keys($namaBarang);
 
         foreach ([$warnaBarang, $layananIds, $tipeLayanan, $speed] as $field) {
             if (array_keys($field) !== $itemIds) {
-                exit('Data barang tidak lengkap.');
+                $this->redirectWithPesananError('Lengkapi data layanan dan warna untuk setiap barang.', '/pesanan/tambah');
             }
         }
 
@@ -164,7 +185,7 @@ class PesananController
                 !is_array($treatments[$id] ?? []) ||
                 !is_string($catatan[$id] ?? '')
             ) {
-                exit('Data barang tidak valid.');
+                $this->redirectWithPesananError('Periksa kembali nama, warna, layanan, dan pilihan treatment barang.', '/pesanan/tambah');
             }
 
             foreach (($treatments[$id] ?? []) as $treatmentId) {
@@ -173,7 +194,7 @@ class PesananController
                     !ctype_digit((string) $treatmentId) ||
                     (int) $treatmentId < 1
                 ) {
-                    exit('Treatment tambahan tidak valid.');
+                    $this->redirectWithPesananError('Pilihan treatment tambahan tidak valid. Silakan pilih ulang.', '/pesanan/tambah');
                 }
             }
         }
@@ -189,9 +210,7 @@ class PesananController
 
             if ($idCustomer) {
                 if (strcasecmp(trim($idCustomer['nama']), trim($nama)) !== 0) {
-                    $_SESSION['error'] = 'Nomor HP sudah terdaftar atas nama pelanggan lain.';
-                    header('Location: /pesanan/tambah');
-                    exit;
+                    throw new RuntimeException('Nomor WhatsApp tersebut sudah terdaftar atas nama pelanggan lain.');
                 }
 
                 $idCustomer = (int) $idCustomer['id_customer'];
@@ -235,23 +254,11 @@ class PesananController
             $idPesanan = (int) $stmt->fetchColumn();
 
             $totalBayar = 0;
-
-            $stmtLayanan = $this->db->prepare(
-                'SELECT id_layanan, harga_min
-                FROM layanan
-                WHERE id_layanan = :id'
-            );
-
-            $stmtPaket = $this->db->prepare(
-                'SELECT id_paket, harga
-                FROM paket
-                WHERE id_paket = :id'
-            );
-
-            $stmtTreatment = $this->db->prepare(
-                'SELECT id_treatment_tambahan, nama_treatment, harga_min, harga_max, harga_manual
-                FROM treatment_tambahan
-                WHERE id_treatment_tambahan = :id'
+            $referensiPesanan = $this->loadOrderReferences(
+                $layananIds,
+                $tipeLayanan,
+                $speed,
+                $treatments
             );
 
             $stmtDetail = $this->db->prepare(
@@ -303,11 +310,7 @@ class PesananController
 
 
                 if ($tipe === 'layanan') {
-                    $stmtLayanan->execute([
-                        'id' => $referensiId
-                    ]);
-
-                    $referensiRow = $stmtLayanan->fetch(PDO::FETCH_ASSOC);
+                    $referensiRow = $referensiPesanan['layanan'][$referensiId] ?? null;
 
                     if (!$referensiRow) {
                         throw new RuntimeException('Layanan tidak ditemukan.');
@@ -316,11 +319,7 @@ class PesananController
                     $idLayanan = $referensiId;
                     $hargaLayanan = (int) $referensiRow['harga_min'];
                 } elseif ($tipe === 'package') {
-                    $stmtPaket->execute([
-                        'id' => $referensiId
-                    ]);
-
-                    $referensiRow = $stmtPaket->fetch(PDO::FETCH_ASSOC);
+                    $referensiRow = $referensiPesanan['paket'][$referensiId] ?? null;
 
                     if (!$referensiRow) {
                         throw new RuntimeException('Paket tidak ditemukan.');
@@ -346,11 +345,7 @@ class PesananController
                 }
 
                 foreach ($selectedTreatments as $treatmentId) {
-                    $stmtTreatment->execute([
-                        'id' => $treatmentId
-                    ]);
-
-                    $row = $stmtTreatment->fetch(PDO::FETCH_ASSOC);
+                    $row = $referensiPesanan['treatment'][$treatmentId] ?? null;
 
                     if (!$row) {
                         throw new RuntimeException('Treatment tidak ditemukan.');
@@ -474,8 +469,6 @@ class PesananController
                 'Membuat pesanan baru ' . $kodePesanan . ' dengan total Rp ' . number_format((int) $totalBayar, 0, ',', '.') . '.'
             );
 
-            unset($_SESSION['csrf_token']);
-
             $_SESSION['success'] = 'Pesanan berhasil ditambahkan.';
             header('Location: /pesanan');
             exit;
@@ -490,18 +483,11 @@ class PesananController
                 }
             }
 
-            echo '<h2>Pesanan Gagal Disimpan</h2>';
-            echo '<p><strong>Pesan error:</strong> ' .
-                htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') .
-                '</p>';
-            echo '<p><strong>File:</strong> ' .
-                htmlspecialchars($e->getFile(), ENT_QUOTES, 'UTF-8') .
-                '</p>';
-            echo '<p><strong>Baris:</strong> ' . $e->getLine() . '</p>';
-
-            error_log($e->getMessage());
-
-            exit;
+            error_log('simpanPesanan: ' . $e->getMessage() . ' | ' . $e->getFile() . ':' . $e->getLine());
+            $pesanAman = $e instanceof RuntimeException && !($e instanceof PDOException)
+                ? $e->getMessage()
+                : 'Pesanan belum berhasil disimpan. Silakan coba lagi.';
+            $this->redirectWithPesananError($pesanAman, '/pesanan/tambah');
         }
     }
 
@@ -541,23 +527,88 @@ class PesananController
                     c.no_hp,
                     d.alamat_lokasi,
                     p.id_drop_point,
-                    (
-                        SELECT MAX(
-                            p.tanggal_masuk
-                            + COALESCE(
-                                l2.estimasi_max_hari,
-                                l2.estimasi_min_hari,
-                                pk.estimasi_max_hari,
-                                pk.estimasi_min_hari
-                            ) * INTERVAL '1 day'
+                   (
+                    SELECT MAX(
+                        p.tanggal_masuk
+                        + (
+                            CASE
+                                -- Express memiliki prioritas tertinggi
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+
+                                -- Prioritas menjadi pilihan kedua
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+
+                                -- Jika tidak ada Express/Prioritas,
+                                -- ambil estimasi paling lama dari layanan/paket dan extra treatment
+                                ELSE GREATEST(
+                                    COALESCE(
+                                        l2.estimasi_max_hari,
+                                        l2.estimasi_min_hari,
+                                        pk.estimasi_max_hari,
+                                        pk.estimasi_min_hari,
+                                        0
+                                    ),
+                                    COALESCE(
+                                        (
+                                            SELECT MAX(
+                                                COALESCE(
+                                                    tt.estimasi_max_hari,
+                                                    tt.estimasi_min_hari,
+                                                    0
+                                                )
+                                            )
+                                            FROM detail_treatment_tambahan dtt
+                                            JOIN treatment_tambahan tt
+                                                ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                            WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                        ),
+                                        0
+                                    )
+                                )
+                            END
                         )
-                        FROM detail_pesanan dp2
-                        LEFT JOIN layanan l2
-                            ON l2.id_layanan = dp2.id_layanan
-                        LEFT JOIN paket pk
-                            ON pk.id_paket = dp2.id_paket
-                        WHERE dp2.id_pesanan = p.id_pesanan
-                    ) AS estimasi_selesai
+                    )
+                    FROM detail_pesanan dp2
+                    LEFT JOIN layanan l2
+                        ON l2.id_layanan = dp2.id_layanan
+                    LEFT JOIN paket pk
+                        ON pk.id_paket = dp2.id_paket
+                    WHERE dp2.id_pesanan = p.id_pesanan
+                ) AS estimasi_selesai
                 FROM pesanan p
                 JOIN customer c
                     ON c.id_customer = p.id_customer
@@ -572,75 +623,10 @@ class PesananController
             $pesanan = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$pesanan) {
-                http_response_code(404);
-                exit('Pesanan tidak ditemukan.');
+                $this->redirectWithPesananError('Pesanan tidak ditemukan.', '/pesanan');
             }
 
-            $sqlDetail = "
-                SELECT
-                    dp.id_detail_pesanan,
-                    dp.nama_barang,
-                    dp.merk,
-                    dp.warna,
-                    dp.jumlah,
-                    dp.harga_satuan,
-                    dp.subtotal,
-                    dp.status_pengerjaan,
-                    dp.foto_before,
-                    dp.foto_sesudah,
-                    dp.catatan,
-                    COALESCE(l.nama_layanan, pk.nama_paket) AS nama_layanan,
-                    COALESCE(l.kategori, 'Package') AS kategori,
-                    dp.id_layanan,
-                    dp.id_paket
-                FROM detail_pesanan dp
-                LEFT JOIN layanan l
-                    ON l.id_layanan = dp.id_layanan
-                LEFT JOIN paket pk
-                    ON pk.id_paket = dp.id_paket
-                WHERE dp.id_pesanan = :id
-                ORDER BY dp.id_detail_pesanan
-            ";
-
-            $stmtBarang = $this->db->prepare($sqlDetail);
-            $stmtBarang->execute(['id' => $idPesanan]);
-
-            $barang = $stmtBarang->fetchAll(PDO::FETCH_ASSOC);
-
-            $sqlTreatment = "
-                SELECT
-                    dtt.id_detail_pesanan,
-                    dtt.id_treatment_tambahan,
-                    tt.nama_treatment,
-                    dtt.harga
-                FROM detail_treatment_tambahan dtt
-                JOIN treatment_tambahan tt
-                    ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
-                JOIN detail_pesanan dp
-                    ON dp.id_detail_pesanan = dtt.id_detail_pesanan
-                WHERE dp.id_pesanan = :id
-                ORDER BY dtt.id_detail_pesanan
-            ";
-
-            $stmtTreatment = $this->db->prepare($sqlTreatment);
-            $stmtTreatment->execute(['id' => $idPesanan]);
-
-            $treatments = $stmtTreatment->fetchAll(PDO::FETCH_ASSOC);
-
-            $treatmentByDetail = [];
-
-            foreach ($treatments as $treatment) {
-                $detailId = $treatment['id_detail_pesanan'];
-                $treatmentByDetail[$detailId][] = $treatment;
-            }
-
-            foreach ($barang as &$item) {
-                $detailId = $item['id_detail_pesanan'];
-
-                $item['treatments'] = $treatmentByDetail[$detailId] ?? [];
-            }
-
-            unset($item);
+            $barang = $this->detailPesananModel->getBarangByPesananId($idPesanan);
 
             $sqlDropPoint = "
                 SELECT id_drop_point, alamat_lokasi
@@ -662,11 +648,8 @@ class PesananController
 
             require_once __DIR__ . '/../views/pesanan/edit_pesanan.php';
         } catch (\Throwable $e) {
-            echo '<h3>Terjadi Kesalahan</h3>';
-            echo '<p><strong>Pesan:</strong> ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . '</p>';
-            echo '<p><strong>File:</strong> ' . htmlspecialchars($e->getFile(), ENT_QUOTES, 'UTF-8') . '</p>';
-            echo '<p><strong>Baris:</strong> ' . $e->getLine() . '</p>';
-            exit('Terjadi kesalahan saat mengambil data pesanan.');
+            error_log('Halaman edit pesanan gagal dimuat: ' . $e->getMessage());
+            $this->redirectWithPesananError('Form edit pesanan belum dapat dimuat. Silakan coba lagi.', '/pesanan');
         }
     }
 
@@ -680,8 +663,7 @@ class PesananController
         }
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            http_response_code(405);
-            exit('Metode tidak diizinkan.');
+            $this->redirectWithPesananError('Permintaan tidak dapat diproses. Silakan coba kembali.', '/pesanan');
         }
 
         if (
@@ -689,8 +671,7 @@ class PesananController
             !is_string($_POST['csrf_token'] ?? null) ||
             !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
         ) {
-            http_response_code(403);
-            exit('Token keamanan tidak valid.');
+            $this->redirectWithPesananError('Sesi formulir sudah berakhir. Muat ulang halaman lalu coba lagi.', '/pesanan');
         }
 
         $idPesanan = filter_var(
@@ -699,17 +680,23 @@ class PesananController
         );
 
         if ($idPesanan === false || $idPesanan === null || $idPesanan < 1) {
-            exit('ID pesanan tidak valid.');
+            $this->redirectWithPesananError('Pesanan tidak ditemukan. Silakan pilih pesanan kembali.', '/pesanan');
         }
+
+        $urlEdit = '/pesanan/edit?id=' . (int) $idPesanan;
 
         $nama = trim($_POST['nama_customer'] ?? '');
         $noWa = trim($_POST['no_wa'] ?? '');
         $tglMasuk = $_POST['tgl_masuk'] ?? '';
-        $tglSelesai = $_POST['tgl_selesai'] ?? null;
         $dropPoint = $_POST['drop_point'] ?? '';
 
         $status = $_POST['status'] ?? null;
         $statusBayar = $_POST['status_bayar'] ?? null;
+
+        $urutanStatus = ['Menunggu' => 0, 'Diproses' => 1, 'Selesai' => 2, 'Diambil' => 3];
+        if (!is_string($status) || !array_key_exists($status, $urutanStatus)) {
+            $this->redirectWithPesananError('Status pesanan tidak valid.', $urlEdit);
+        }
 
         $namaBarang = $_POST['nama_barang'] ?? [];
         $warnaBarang = $_POST['warna_barang'] ?? [];
@@ -723,11 +710,6 @@ class PesananController
 
         $uploadedFiles = [];
         $fotoUntukDihapus = [];
-
-        if ($_POST['status'] !== 'Selesai' && $_POST['status'] !== 'Diambil') {
-            $tglSelesai = null;
-        }
-
 
         $validDate = static function ($date): bool {
             if (!is_string($date) || $date === '') {
@@ -747,15 +729,7 @@ class PesananController
             !preg_match('/^[0-9+\-\s]{8,15}$/', $noWa) ||
             !$validDate($tglMasuk)
         ) {
-            exit('Nama, nomor WhatsApp, atau tanggal masuk tidak valid.');
-        }
-
-        if ($tglSelesai !== null && $tglSelesai !== '') {
-            if (!$validDate($tglSelesai) || $tglSelesai < $tglMasuk) {
-                exit('Tanggal selesai tidak valid.');
-            }
-        } else {
-            $tglSelesai = null;
+            $this->redirectWithPesananError('Periksa nama pelanggan, nomor WhatsApp, dan tanggal masuk.', $urlEdit);
         }
 
         if (
@@ -770,7 +744,7 @@ class PesananController
             !is_array($catatan) ||
             !is_array($detailPost)
         ) {
-            exit('Data barang tidak valid.');
+            $this->redirectWithPesananError('Data barang belum lengkap atau jumlah barang melewati batas.', $urlEdit);
         }
 
         $itemIds = array_keys($namaBarang);
@@ -785,11 +759,7 @@ class PesananController
         foreach ($fieldNames as $fieldName => $field) {
             foreach ($itemIds as $formId) {
                 if (!array_key_exists($formId, $field)) {
-                    exit('Data barang tidak lengkap: field "' .
-                        $fieldName .
-                        '" tidak ditemukan untuk ID form "' .
-                        $formId .
-                        '".');
+                    $this->redirectWithPesananError('Lengkapi data layanan dan warna untuk setiap barang.', $urlEdit);
                 }
             }
         }
@@ -814,7 +784,7 @@ class PesananController
                 !is_array($treatments[$formId] ?? []) ||
                 !is_string($catatan[$formId] ?? '')
             ) {
-                exit('Data barang tidak valid.');
+                $this->redirectWithPesananError('Periksa kembali nama, warna, layanan, dan pilihan treatment barang.', $urlEdit);
             }
 
             foreach (($treatments[$formId] ?? []) as $treatmentId) {
@@ -823,7 +793,7 @@ class PesananController
                     !ctype_digit((string) $treatmentId) ||
                     (int) $treatmentId < 1
                 ) {
-                    exit('Treatment tambahan tidak valid.');
+                    $this->redirectWithPesananError('Pilihan treatment tambahan tidak valid. Silakan pilih ulang.', $urlEdit);
                 }
             }
         }
@@ -832,7 +802,7 @@ class PesananController
             $this->db->beginTransaction();
 
             $stmt = $this->db->prepare(
-                'SELECT id_pesanan, id_customer, metode_bayar, metode_bayar, status, status_bayar, total_bayar 
+            'SELECT id_pesanan, id_customer, metode_bayar, status, status_bayar, total_bayar, tanggal_selesai 
              FROM pesanan
              WHERE id_pesanan = :id
              FOR UPDATE'
@@ -844,6 +814,16 @@ class PesananController
             if (!$pesananLama) {
                 throw new RuntimeException('Pesanan tidak ditemukan.');
             }
+
+            $statusLama = $pesananLama['status'];
+            if (
+                !array_key_exists($statusLama, $urutanStatus) ||
+                abs($urutanStatus[$status] - $urutanStatus[$statusLama]) > 1
+            ) {
+                throw new RuntimeException('Status hanya dapat berpindah satu tahap: Menunggu, Diproses, Selesai, lalu Diambil.');
+            }
+
+            // Abaikan tanggal dari klien; tanggal aktual ditetapkan oleh database.
 
             $stmt = $this->db->prepare(
                 'SELECT id_detail_pesanan, foto_before, foto_sesudah
@@ -905,24 +885,15 @@ class PesananController
 
             if (in_array($status, ['Selesai', 'Diambil'], true)) {
                 $filesAfter = $_FILES['foto_after'] ?? [];
-
                 foreach ($itemIds as $formId) {
                     $idDetail = $formDetailMap[(string) $formId] ?? null;
-
-                    $fotoAfterSudahAda = $idDetail !== null
-                        && !empty($fotoAfterLama[$idDetail]);
-
+                    $fotoAfterSudahAda = $idDetail !== null && !empty($fotoAfterLama[$idDetail]);
                     $errorUpload = $filesAfter['error'][$formId] ?? UPLOAD_ERR_NO_FILE;
-
-                    $fotoAfterDiunggah = $errorUpload !== UPLOAD_ERR_NO_FILE;
-
-                    if (!$fotoAfterSudahAda && !$fotoAfterDiunggah) {
+                    if (!$fotoAfterSudahAda && $errorUpload === UPLOAD_ERR_NO_FILE) {
                         throw new RuntimeException(
                             'Foto After wajib diunggah untuk barang: '
                                 . trim($namaBarang[$formId])
-                                . ' sebelum status diubah menjadi '
-                                . $status
-                                . '.'
+                                . ' sebelum status diubah menjadi ' . $status . '.'
                         );
                     }
                 }
@@ -1001,7 +972,12 @@ class PesananController
              SET id_customer = :customer,
                  id_drop_point = :drop_point,
                  tanggal_masuk = :masuk,
-                 tanggal_selesai = :selesai,
+                 tanggal_selesai = CASE
+                     WHEN :status_tanggal = \'Selesai\' THEN
+                         CASE WHEN status <> \'Selesai\' THEN CURRENT_DATE ELSE COALESCE(tanggal_selesai, CURRENT_DATE) END
+                     WHEN :status_tanggal IN (\'Menunggu\', \'Diproses\') THEN NULL
+                     ELSE tanggal_selesai
+                 END,
                  status = COALESCE(:status, status),
                  status_bayar = COALESCE(:status_bayar, status_bayar)
              WHERE id_pesanan = :id'
@@ -1011,29 +987,11 @@ class PesananController
                 'customer' => $idCustomer,
                 'drop_point' => $dropPoint !== '' ? $dropPoint : null,
                 'masuk' => $tglMasuk,
-                'selesai' => $tglSelesai,
+                'status_tanggal' => $status,
                 'status' => $status,
                 'status_bayar' => $statusBayar,
                 'id' => $idPesanan,
             ]);
-
-            $stmtLayanan = $this->db->prepare(
-                'SELECT id_layanan, harga_min
-             FROM layanan
-             WHERE id_layanan = :id'
-            );
-
-            $stmtPaket = $this->db->prepare(
-                'SELECT id_paket, harga
-             FROM paket
-             WHERE id_paket = :id'
-            );
-
-            $stmtTreatment = $this->db->prepare(
-                'SELECT id_treatment_tambahan, nama_treatment, harga_min, harga_max, harga_manual
-             FROM treatment_tambahan
-             WHERE id_treatment_tambahan = :id'
-            );
 
             $stmtUpdateDetail = $this->db->prepare(
                 'UPDATE detail_pesanan
@@ -1081,6 +1039,12 @@ class PesananController
             );
 
             $totalBayar = 0;
+            $referensiPesanan = $this->loadOrderReferences(
+                $layananIds,
+                $tipeLayanan,
+                $speed,
+                $treatments
+            );
 
             foreach ($itemIds as $formId) {
                 $referensiId = (int) $layananIds[$formId];
@@ -1090,8 +1054,7 @@ class PesananController
                 $idPaket = null;
 
                 if ($tipe === 'layanan') {
-                    $stmtLayanan->execute(['id' => $referensiId]);
-                    $referensiRow = $stmtLayanan->fetch(PDO::FETCH_ASSOC);
+                    $referensiRow = $referensiPesanan['layanan'][$referensiId] ?? null;
 
                     if (!$referensiRow) {
                         throw new RuntimeException('Layanan tidak ditemukan.');
@@ -1100,8 +1063,7 @@ class PesananController
                     $idLayanan = $referensiId;
                     $hargaLayanan = (int) $referensiRow['harga_min'];
                 } else {
-                    $stmtPaket->execute(['id' => $referensiId]);
-                    $referensiRow = $stmtPaket->fetch(PDO::FETCH_ASSOC);
+                    $referensiRow = $referensiPesanan['paket'][$referensiId] ?? null;
 
                     if (!$referensiRow) {
                         throw new RuntimeException('Paket tidak ditemukan.');
@@ -1135,8 +1097,7 @@ class PesananController
                 $hargaTambahan = [];
 
                 foreach ($selectedTreatments as $treatmentId) {
-                    $stmtTreatment->execute(['id' => $treatmentId]);
-                    $row = $stmtTreatment->fetch(PDO::FETCH_ASSOC);
+                    $row = $referensiPesanan['treatment'][$treatmentId] ?? null;
 
                     if (!$row) {
                         throw new RuntimeException('Treatment tidak ditemukan.');
@@ -1429,8 +1390,6 @@ class PesananController
                 }
             }
 
-            unset($_SESSION['csrf_token']);
-
             $_SESSION['success'] = 'Pesanan berhasil diperbarui.';
             header('Location: /pesanan');
             exit;
@@ -1451,20 +1410,10 @@ class PesananController
                     . ':' . $e->getLine()
             );
 
-            http_response_code(500);
-
-            echo '<h3>Pesanan gagal diperbarui</h3>';
-            echo '<p><strong>Error:</strong> '
-                . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')
-                . '</p>';
-            echo '<p><strong>File:</strong> '
-                . htmlspecialchars($e->getFile(), ENT_QUOTES, 'UTF-8')
-                . '</p>';
-            echo '<p><strong>Baris:</strong> '
-                . $e->getLine()
-                . '</p>';
-
-            exit;
+            $pesanAman = $e instanceof RuntimeException && !($e instanceof PDOException)
+                ? $e->getMessage()
+                : 'Pesanan belum berhasil diperbarui. Silakan coba lagi.';
+            $this->redirectWithPesananError($pesanAman, $urlEdit);
         }
     }
 
@@ -1504,22 +1453,87 @@ class PesananController
                     c.no_hp,
                     d.alamat_lokasi,
                     (
-                        SELECT MAX(
-                            p.tanggal_masuk
-                            + COALESCE(
-                                l2.estimasi_max_hari,
-                                l2.estimasi_min_hari,
-                                pk.estimasi_max_hari,
-                                pk.estimasi_min_hari
-                            ) * INTERVAL '1 day'
+                    SELECT MAX(
+                        p.tanggal_masuk
+                        + (
+                            CASE
+                                -- Express memiliki prioritas tertinggi
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+
+                                -- Prioritas menjadi pilihan kedua
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+
+                                -- Jika tidak ada Express/Prioritas,
+                                -- ambil estimasi paling lama dari layanan/paket dan extra treatment
+                                ELSE GREATEST(
+                                    COALESCE(
+                                        l2.estimasi_max_hari,
+                                        l2.estimasi_min_hari,
+                                        pk.estimasi_max_hari,
+                                        pk.estimasi_min_hari,
+                                        0
+                                    ),
+                                    COALESCE(
+                                        (
+                                            SELECT MAX(
+                                                COALESCE(
+                                                    tt.estimasi_max_hari,
+                                                    tt.estimasi_min_hari,
+                                                    0
+                                                )
+                                            )
+                                            FROM detail_treatment_tambahan dtt
+                                            JOIN treatment_tambahan tt
+                                                ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                            WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                        ),
+                                        0
+                                    )
+                                )
+                            END
                         )
-                        FROM detail_pesanan dp2
-                        LEFT JOIN layanan l2
-                            ON l2.id_layanan = dp2.id_layanan
-                        LEFT JOIN paket pk
-                            ON pk.id_paket = dp2.id_paket
-                        WHERE dp2.id_pesanan = p.id_pesanan
-                    ) AS estimasi_selesai
+                    )
+                    FROM detail_pesanan dp2
+                    LEFT JOIN layanan l2
+                        ON l2.id_layanan = dp2.id_layanan
+                    LEFT JOIN paket pk
+                        ON pk.id_paket = dp2.id_paket
+                    WHERE dp2.id_pesanan = p.id_pesanan
+                ) AS estimasi_selesai
                 FROM pesanan p
                 JOIN customer c
                     ON c.id_customer = p.id_customer
@@ -1539,64 +1553,7 @@ class PesananController
                 return;
             }
 
-            $sqlDetail = "
-                SELECT
-                    dp.id_detail_pesanan,
-                    dp.nama_barang,
-                    dp.merk,
-                    dp.warna,
-                    dp.jumlah,
-                    dp.harga_satuan,
-                    dp.subtotal,
-                    dp.status_pengerjaan,
-                    dp.foto_before,
-                    dp.foto_sesudah,
-                    dp.catatan,
-                    COALESCE(l.nama_layanan, pk.nama_paket) AS nama_layanan,
-                    COALESCE(l.kategori, 'Package') AS kategori,
-                    dp.id_layanan,
-                    dp.id_paket
-                FROM detail_pesanan dp
-                LEFT JOIN layanan l
-                    ON l.id_layanan = dp.id_layanan
-                LEFT JOIN paket pk
-                    ON pk.id_paket = dp.id_paket
-                WHERE dp.id_pesanan = :id
-                ORDER BY dp.id_detail_pesanan
-            ";
-
-            $stmtDetail = $this->db->prepare($sqlDetail);
-            $stmtDetail->execute(['id' => $idPesanan]);
-            $detailBarang = $stmtDetail->fetchAll(PDO::FETCH_ASSOC);
-
-            $stmtTreatment = $this->db->prepare("
-                SELECT
-                    dtt.id_detail_pesanan,
-                    tt.nama_treatment,
-                    dtt.harga
-                FROM detail_treatment_tambahan dtt
-                JOIN treatment_tambahan tt
-                    ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
-                JOIN detail_pesanan dp
-                    ON dp.id_detail_pesanan = dtt.id_detail_pesanan
-                WHERE dp.id_pesanan = :id
-                ORDER BY dtt.id_detail_pesanan
-            ");
-
-            $stmtTreatment->execute(['id' => $idPesanan]);
-            $treatments = $stmtTreatment->fetchAll(PDO::FETCH_ASSOC);
-
-            $treatmentByDetail = [];
-
-            foreach ($treatments as $treatment) {
-                $detailId = $treatment['id_detail_pesanan'];
-                $treatmentByDetail[$detailId][] = $treatment;
-            }
-
-            foreach ($detailBarang as &$barang) {
-                $detailId = $barang['id_detail_pesanan'];
-                $barang['treatments'] = $treatmentByDetail[$detailId] ?? [];
-            }
+            $detailBarang = $this->detailPesananModel->getBarangByPesananId($idPesanan);
 
             $pesanan;
             $detailBarang;
@@ -1604,13 +1561,7 @@ class PesananController
             require_once __DIR__ . '/../views/pesanan/detail_pesanan.php';
         } catch (\Throwable $e) {
             error_log('Detail pesanan error: ' . $e->getMessage());
-
-            echo json_encode([
-                'success' => false,
-                'message' => $e->getMessage()
-            ]);
-
-            exit;
+            $this->redirectWithPesananError('Detail pesanan belum dapat dimuat. Silakan coba lagi.', '/pesanan');
         }
     }
 
@@ -1650,22 +1601,87 @@ class PesananController
                     d.alamat_lokasi,
                     pegawai.nama AS nama_pegawai,
                     (
-                        SELECT MAX(
-                            p.tanggal_masuk
-                            + COALESCE(
-                                l2.estimasi_max_hari,
-                                l2.estimasi_min_hari,
-                                pk.estimasi_max_hari,
-                                pk.estimasi_min_hari
-                            ) * INTERVAL '1 day'
+                    SELECT MAX(
+                        p.tanggal_masuk
+                        + (
+                            CASE
+                                -- Express memiliki prioritas tertinggi
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+
+                                -- Prioritas menjadi pilihan kedua
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+
+                                -- Jika tidak ada Express/Prioritas,
+                                -- ambil estimasi paling lama dari layanan/paket dan extra treatment
+                                ELSE GREATEST(
+                                    COALESCE(
+                                        l2.estimasi_max_hari,
+                                        l2.estimasi_min_hari,
+                                        pk.estimasi_max_hari,
+                                        pk.estimasi_min_hari,
+                                        0
+                                    ),
+                                    COALESCE(
+                                        (
+                                            SELECT MAX(
+                                                COALESCE(
+                                                    tt.estimasi_max_hari,
+                                                    tt.estimasi_min_hari,
+                                                    0
+                                                )
+                                            )
+                                            FROM detail_treatment_tambahan dtt
+                                            JOIN treatment_tambahan tt
+                                                ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                            WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                        ),
+                                        0
+                                    )
+                                )
+                            END
                         )
-                        FROM detail_pesanan dp2
-                        LEFT JOIN layanan l2
-                            ON l2.id_layanan = dp2.id_layanan
-                        LEFT JOIN paket pk
-                            ON pk.id_paket = dp2.id_paket
-                        WHERE dp2.id_pesanan = p.id_pesanan
-                    ) AS estimasi_selesai
+                    )
+                    FROM detail_pesanan dp2
+                    LEFT JOIN layanan l2
+                        ON l2.id_layanan = dp2.id_layanan
+                    LEFT JOIN paket pk
+                        ON pk.id_paket = dp2.id_paket
+                    WHERE dp2.id_pesanan = p.id_pesanan
+                ) AS estimasi_selesai
                 FROM pesanan p
                 JOIN customer c
                     ON c.id_customer = p.id_customer
@@ -1683,75 +1699,10 @@ class PesananController
             $pesanan = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$pesanan) {
-                http_response_code(404);
-                exit('Pesanan tidak ditemukan.');
+                $this->redirectWithPesananError('Pesanan tidak ditemukan.', '/pesanan');
             }
 
-            $sqlBarang = "
-                SELECT
-                    dp.id_detail_pesanan,
-                    dp.nama_barang,
-                    dp.merk,
-                    dp.warna,
-                    dp.jumlah,
-                    dp.harga_satuan,
-                    dp.subtotal,
-                    dp.status_pengerjaan,
-                    dp.foto_before,
-                    dp.foto_sesudah,
-                    dp.catatan,
-                    COALESCE(l.nama_layanan, pk.nama_paket) AS nama_layanan,
-                    COALESCE(l.kategori, 'Package') AS kategori,
-                    dp.id_layanan,
-                    dp.id_paket
-                FROM detail_pesanan dp
-                LEFT JOIN layanan l
-                    ON l.id_layanan = dp.id_layanan
-                LEFT JOIN paket pk
-                    ON pk.id_paket = dp.id_paket
-                WHERE dp.id_pesanan = :id
-                ORDER BY dp.id_detail_pesanan
-            ";
-
-            $stmtBarang = $this->db->prepare($sqlBarang);
-            $stmtBarang->execute(['id' => $idPesanan]);
-
-            $barang = $stmtBarang->fetchAll(PDO::FETCH_ASSOC);
-
-            $sqlTreatment = "
-                SELECT
-                    dtt.id_detail_pesanan,
-                    tt.nama_treatment,
-                    dtt.harga
-                FROM detail_treatment_tambahan dtt
-                JOIN treatment_tambahan tt
-                    ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
-                JOIN detail_pesanan dp
-                    ON dp.id_detail_pesanan = dtt.id_detail_pesanan
-                WHERE dp.id_pesanan = :id
-                ORDER BY dtt.id_detail_pesanan
-            
-            ";
-
-            $stmtTreatment = $this->db->prepare($sqlTreatment);
-            $stmtTreatment->execute(['id' => $idPesanan]);
-
-            $treatments = $stmtTreatment->fetchAll(PDO::FETCH_ASSOC);
-
-            $treatmentByDetail = [];
-
-            foreach ($treatments as $treatment) {
-                $detailId = $treatment['id_detail_pesanan'];
-                $treatmentByDetail[$detailId][] = $treatment;
-            }
-
-            foreach ($barang as &$item) {
-                $detailId = $item['id_detail_pesanan'];
-
-                $item['treatments'] = $treatmentByDetail[$detailId] ?? [];
-            }
-
-            unset($item);
+            $barang = $this->detailPesananModel->getBarangByPesananId($idPesanan);
 
             $sqlDropPoint = "
             SELECT id_drop_point, alamat_lokasi
@@ -1764,11 +1715,8 @@ class PesananController
 
             require_once __DIR__ . '/../views/pesanan/invoice.php';
         } catch (\Throwable $e) {
-            echo '<h3>Terjadi Kesalahan</h3>';
-            echo '<p><strong>Pesan:</strong> ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . '</p>';
-            echo '<p><strong>File:</strong> ' . htmlspecialchars($e->getFile(), ENT_QUOTES, 'UTF-8') . '</p>';
-            echo '<p><strong>Baris:</strong> ' . $e->getLine() . '</p>';
-            exit('Terjadi kesalahan saat mengambil data pesanan.');
+            error_log('Invoice pesanan gagal dimuat: ' . $e->getMessage());
+            $this->redirectWithPesananError('Invoice belum dapat dimuat. Silakan coba lagi.', '/pesanan');
         }
     }
 
@@ -1843,25 +1791,54 @@ class PesananController
         }
 
         try {
-            if (in_array($status, ['Selesai', 'Diambil'], true)) {
-                $stmt = $this->db->prepare(
-                    'SELECT
-                    COUNT(*) AS total_barang,
-                    COUNT(*) FILTER (
-                        WHERE foto_sesudah IS NOT NULL
-                        AND BTRIM(foto_sesudah) <> \'\'
-                    ) AS total_foto_sesudah
-                 FROM detail_pesanan
-                 WHERE id_pesanan = :id'
-                );
+            $this->db->beginTransaction();
+            $stmtStatusLama = $this->db->prepare(
+                'SELECT status, tanggal_selesai FROM pesanan WHERE id_pesanan = :id FOR UPDATE'
+            );
+            $stmtStatusLama->execute(['id' => $idPesanan]);
+            $pesananLama = $stmtStatusLama->fetch(PDO::FETCH_ASSOC);
 
-                $stmt->execute(['id' => $idPesanan]);
-                $foto = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$pesananLama) {
+                $this->db->rollBack();
+                http_response_code(404);
+                echo json_encode(['success' => false, 'message' => 'Pesanan tidak ditemukan.']);
+                return;
+            }
+
+            $urutanStatus = ['Menunggu' => 0, 'Diproses' => 1, 'Selesai' => 2, 'Diambil' => 3];
+            $statusLama = $pesananLama['status'];
+            if (
+                !array_key_exists($statusLama, $urutanStatus) ||
+                abs($urutanStatus[$status] - $urutanStatus[$statusLama]) > 1
+            ) {
+                $this->db->rollBack();
+                http_response_code(422);
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Status hanya dapat berpindah satu tahap: Menunggu, Diproses, Selesai, lalu Diambil.'
+                ]);
+                return;
+            }
+
+            if (in_array($status, ['Selesai', 'Diambil'], true)) {
+                $stmtFoto = $this->db->prepare(
+                    'SELECT
+                        COUNT(*) AS total_barang,
+                        COUNT(*) FILTER (
+                            WHERE foto_sesudah IS NOT NULL
+                            AND BTRIM(foto_sesudah) <> \'\'
+                        ) AS total_foto_sesudah
+                     FROM detail_pesanan
+                     WHERE id_pesanan = :id'
+                );
+                $stmtFoto->execute(['id' => $idPesanan]);
+                $foto = $stmtFoto->fetch(PDO::FETCH_ASSOC);
 
                 if (
                     (int) $foto['total_barang'] === 0 ||
                     (int) $foto['total_barang'] !== (int) $foto['total_foto_sesudah']
                 ) {
+                    $this->db->rollBack();
                     http_response_code(422);
                     echo json_encode([
                         'success' => false,
@@ -1873,14 +1850,23 @@ class PesananController
 
             $stmt = $this->db->prepare(
                 'UPDATE pesanan
-             SET status = :status
+             SET status = :status,
+                 tanggal_selesai = CASE
+                     WHEN :status_selesai = \'Selesai\' THEN
+                         CASE WHEN status <> \'Selesai\' THEN CURRENT_DATE ELSE COALESCE(tanggal_selesai, CURRENT_DATE) END
+                     WHEN :status_selesai IN (\'Menunggu\', \'Diproses\') THEN NULL
+                     ELSE tanggal_selesai
+                 END
              WHERE id_pesanan = :id'
             );
 
             $stmt->execute([
                 'status' => $status,
+                'status_selesai' => $status,
                 'id' => $idPesanan
             ]);
+
+            $this->db->commit();
 
             if ($stmt->rowCount() === 0) {
                 $cek = $this->db->prepare(
@@ -1899,6 +1885,12 @@ class PesananController
                 }
             }
 
+            $stmtTanggalSelesai = $this->db->prepare(
+                'SELECT tanggal_selesai FROM pesanan WHERE id_pesanan = :id'
+            );
+            $stmtTanggalSelesai->execute(['id' => $idPesanan]);
+            $tanggalSelesai = $stmtTanggalSelesai->fetchColumn();
+
             $kode = ambilKodePesanan($this->db, (int) $idPesanan);
 
             catatLog(
@@ -1912,9 +1904,13 @@ class PesananController
             echo json_encode([
                 'success' => true,
                 'message' => 'Status berhasil diperbarui.',
-                'status' => $status
+                'status' => $status,
+                'tanggal_selesai' => $tanggalSelesai ?: null
             ]);
         } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log('updateStatus: ' . $e->getMessage());
 
             http_response_code(500);
@@ -1937,13 +1933,11 @@ class PesananController
         }
 
         if (($_SESSION['role'] ?? '') !== 'superadmin') {
-            http_response_code(403);
-            exit('Anda tidak memiliki izin untuk menghapus pesanan.');
+            $this->redirectWithPesananError('Akun Anda tidak memiliki izin untuk menghapus pesanan.', '/pesanan');
         }
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            http_response_code(405);
-            exit('Metode request tidak diizinkan.');
+            $this->redirectWithPesananError('Permintaan tidak dapat diproses. Silakan coba kembali.', '/pesanan');
         }
 
         if (
@@ -1951,8 +1945,7 @@ class PesananController
             !is_string($_POST['csrf_token'] ?? null) ||
             !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
         ) {
-            http_response_code(403);
-            exit('Token keamanan tidak valid. Silakan muat ulang halaman.');
+            $this->redirectWithPesananError('Sesi halaman sudah berakhir. Muat ulang halaman lalu coba lagi.', '/pesanan');
         }
 
         $idPesanan = filter_var(
@@ -1961,8 +1954,7 @@ class PesananController
         );
 
         if (!$idPesanan || $idPesanan < 1) {
-            header('Location: /pesanan');
-            exit;
+            $this->redirectWithPesananError('Pesanan tidak valid dan tidak dapat dihapus.', '/pesanan');
         }
 
         try {
@@ -2002,8 +1994,7 @@ class PesananController
             ]);
 
             if ($stmt->rowCount() === 0) {
-                http_response_code(404);
-                exit('Pesanan tidak ditemukan.');
+                $this->redirectWithPesananError('Pesanan tidak ditemukan atau sudah dihapus.', '/pesanan');
             }
 
             catatLog(
@@ -2050,11 +2041,9 @@ class PesananController
             $_SESSION['success'] = 'Pesanan berhasil dihapus';
             header('Location: /pesanan');
             exit;
-        } catch (PDOException $e) {
+        } catch (Throwable $e) {
             error_log('Gagal menghapus pesanan: ' . $e->getMessage());
-
-            http_response_code(500);
-            exit('Pesanan gagal dihapus. Periksa relasi foreign key database.');
+            $this->redirectWithPesananError('Pesanan belum berhasil dihapus. Silakan coba lagi.', '/pesanan');
         }
     }
 
@@ -2092,22 +2081,87 @@ class PesananController
                     c.no_hp,
                     d.alamat_lokasi,
                     (
-                        SELECT MAX(
-                            p.tanggal_masuk
-                            + COALESCE(
-                                l2.estimasi_max_hari,
-                                l2.estimasi_min_hari,
-                                pk.estimasi_max_hari,
-                                pk.estimasi_min_hari
-                            ) * INTERVAL '1 day'
+                    SELECT MAX(
+                        p.tanggal_masuk
+                        + (
+                            CASE
+                                -- Express memiliki prioritas tertinggi
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Express'
+                                )
+
+                                -- Prioritas menjadi pilihan kedua
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+                                THEN (
+                                    SELECT MAX(
+                                        COALESCE(tt.estimasi_max_hari, tt.estimasi_min_hari, 0)
+                                    )
+                                    FROM detail_treatment_tambahan dtt
+                                    JOIN treatment_tambahan tt
+                                        ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                    WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                    AND tt.nama_treatment = 'Prioritas'
+                                )
+
+                                -- Jika tidak ada Express/Prioritas,
+                                -- ambil estimasi paling lama dari layanan/paket dan extra treatment
+                                ELSE GREATEST(
+                                    COALESCE(
+                                        l2.estimasi_max_hari,
+                                        l2.estimasi_min_hari,
+                                        pk.estimasi_max_hari,
+                                        pk.estimasi_min_hari,
+                                        0
+                                    ),
+                                    COALESCE(
+                                        (
+                                            SELECT MAX(
+                                                COALESCE(
+                                                    tt.estimasi_max_hari,
+                                                    tt.estimasi_min_hari,
+                                                    0
+                                                )
+                                            )
+                                            FROM detail_treatment_tambahan dtt
+                                            JOIN treatment_tambahan tt
+                                                ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
+                                            WHERE dtt.id_detail_pesanan = dp2.id_detail_pesanan
+                                        ),
+                                        0
+                                    )
+                                )
+                            END
                         )
-                        FROM detail_pesanan dp2
-                        LEFT JOIN layanan l2
-                            ON l2.id_layanan = dp2.id_layanan
-                        LEFT JOIN paket pk
-                            ON pk.id_paket = dp2.id_paket
-                        WHERE dp2.id_pesanan = p.id_pesanan
-                    ) AS estimasi_selesai
+                    )
+                    FROM detail_pesanan dp2
+                    LEFT JOIN layanan l2
+                        ON l2.id_layanan = dp2.id_layanan
+                    LEFT JOIN paket pk
+                        ON pk.id_paket = dp2.id_paket
+                    WHERE dp2.id_pesanan = p.id_pesanan
+                ) AS estimasi_selesai
                 FROM pesanan p
                 JOIN customer c
                     ON c.id_customer = p.id_customer
@@ -2127,65 +2181,7 @@ class PesananController
                 return;
             }
 
-            $sqlDetail = "
-                SELECT
-                    dp.id_detail_pesanan,
-                    dp.nama_barang,
-                    dp.merk,
-                    dp.warna,
-                    dp.jumlah,
-                    dp.harga_satuan,
-                    dp.subtotal,
-                    dp.status_pengerjaan,
-                    dp.foto_before,
-                    dp.foto_sesudah,
-                    dp.catatan,
-                    COALESCE(l.nama_layanan, pk.nama_paket) AS nama_layanan,
-                    COALESCE(l.kategori, 'Package') AS kategori,
-                    dp.id_layanan,
-                    dp.id_paket
-                FROM detail_pesanan dp
-                LEFT JOIN layanan l
-                    ON l.id_layanan = dp.id_layanan
-                LEFT JOIN paket pk
-                    ON pk.id_paket = dp.id_paket
-                WHERE dp.id_pesanan = :id
-                ORDER BY dp.id_detail_pesanan
-            ";
-
-            $stmtDetail = $this->db->prepare($sqlDetail);
-            $stmtDetail->execute(['id' => $idPesanan]);
-            $detailBarang = $stmtDetail->fetchAll(PDO::FETCH_ASSOC);
-
-            $stmtTreatment = $this->db->prepare("
-                SELECT
-                    dtt.id_detail_pesanan,
-                    tt.nama_treatment,
-                    dtt.harga
-                FROM detail_treatment_tambahan dtt
-                JOIN treatment_tambahan tt
-                    ON tt.id_treatment_tambahan = dtt.id_treatment_tambahan
-                JOIN detail_pesanan dp
-                    ON dp.id_detail_pesanan = dtt.id_detail_pesanan
-                WHERE dp.id_pesanan = :id
-                ORDER BY dtt.id_detail_pesanan
-            ");
-
-            $stmtTreatment->execute(['id' => $idPesanan]);
-            $treatments = $stmtTreatment->fetchAll(PDO::FETCH_ASSOC);
-
-            $treatmentByDetail = [];
-
-            foreach ($treatments as $treatment) {
-                $detailId = $treatment['id_detail_pesanan'];
-                $treatmentByDetail[$detailId][] = $treatment;
-            }
-
-            foreach ($detailBarang as &$barang) {
-                $detailId = $barang['id_detail_pesanan'];
-                $barang['treatments'] = $treatmentByDetail[$detailId] ?? [];
-            }
-            unset($barang);
+            $detailBarang = $this->detailPesananModel->getBarangByPesananId($idPesanan);
 
             echo json_encode([
                 'success' => true,
@@ -2200,11 +2196,80 @@ class PesananController
 
             echo json_encode([
                 'success' => false,
-                'message' => $e->getMessage()
+                'message' => 'Detail pesanan belum dapat dimuat. Silakan coba lagi.'
             ]);
 
             exit;
         }
+    }
+
+    private function loadOrderReferences(
+        array $layananIds,
+        array $tipeLayanan,
+        array $speed,
+        array $treatments
+    ): array {
+        $idsLayanan = [];
+        $idsPaket = [];
+        $idsTreatment = [];
+
+        foreach ($layananIds as $formId => $referensiId) {
+            $referensiId = (int) $referensiId;
+            if ($referensiId > 0 && ($tipeLayanan[$formId] ?? '') === 'layanan') {
+                $idsLayanan[] = $referensiId;
+            } elseif ($referensiId > 0 && ($tipeLayanan[$formId] ?? '') === 'package') {
+                $idsPaket[] = $referensiId;
+            }
+
+            $speedId = $speed[$formId] ?? 'reguler';
+            if ($speedId !== 'reguler' && ctype_digit((string) $speedId) && (int) $speedId > 0) {
+                $idsTreatment[] = (int) $speedId;
+            }
+
+            foreach (($treatments[$formId] ?? []) as $treatmentId) {
+                if (is_scalar($treatmentId) && ctype_digit((string) $treatmentId) && (int) $treatmentId > 0) {
+                    $idsTreatment[] = (int) $treatmentId;
+                }
+            }
+        }
+
+        $fetchMap = function (string $table, string $idColumn, array $ids, string $selectColumns): array {
+            $ids = array_values(array_unique($ids));
+            if ($ids === []) {
+                return [];
+            }
+
+            $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+            $stmt = $this->db->prepare(
+                "SELECT {$selectColumns} FROM {$table} WHERE {$idColumn} IN ({$placeholders})"
+            );
+            $stmt->execute($ids);
+
+            $rows = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $rows[(int) $row[$idColumn]] = $row;
+            }
+
+            return $rows;
+        };
+
+        return [
+            'layanan' => $fetchMap('layanan', 'id_layanan', $idsLayanan, 'id_layanan, harga_min'),
+            'paket' => $fetchMap('paket', 'id_paket', $idsPaket, 'id_paket, harga'),
+            'treatment' => $fetchMap(
+                'treatment_tambahan',
+                'id_treatment_tambahan',
+                $idsTreatment,
+                'id_treatment_tambahan, nama_treatment, harga_min, harga_max, harga_manual'
+            ),
+        ];
+    }
+
+    private function redirectWithPesananError(string $message, string $location): void
+    {
+        $_SESSION['error'] = $message;
+        header('Location: ' . $location);
+        exit;
     }
 
     private function resolveHargaTreatment(array $row, $hargaInput): int
