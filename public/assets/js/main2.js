@@ -1047,6 +1047,123 @@ function tampilkanPratinjauFoto(box, file, alt) {
     box.dataset.previewUrl = previewUrl;
 }
 
+async function ambilFotoDariKamera(input, form, box) {
+    if (!navigator.mediaDevices?.getUserMedia) {
+        input.setAttribute('capture', 'environment');
+        form.appendChild(input);
+        input.click();
+        return;
+    }
+
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 z-[10000] bg-black/90 flex items-center justify-center p-4';
+    modal.innerHTML = `
+        <div class="w-full max-w-2xl bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 shadow-2xl">
+            <div class="flex items-center justify-between p-4 border-b border-slate-700">
+                <h2 class="text-white font-bold">Ambil Foto</h2>
+                <button type="button" data-camera-close class="text-slate-300 hover:text-white px-3 py-1" aria-label="Tutup kamera">✕</button>
+            </div>
+            <div class="bg-black aspect-video flex items-center justify-center">
+                <video data-camera-video autoplay playsinline muted class="w-full h-full object-contain"></video>
+                <p data-camera-loading class="absolute text-white text-sm">Menghubungkan kamera…</p>
+            </div>
+            <div class="flex justify-end gap-3 p-4">
+                <button type="button" data-camera-cancel class="px-4 py-2 rounded-xl bg-slate-700 text-white font-semibold">Batal</button>
+                <button type="button" data-camera-capture disabled class="px-5 py-2 rounded-xl bg-yellow-400 text-slate-900 font-bold disabled:opacity-50">Ambil Foto</button>
+            </div>
+        </div>
+    `;
+
+    const video = modal.querySelector('[data-camera-video]');
+    const loading = modal.querySelector('[data-camera-loading]');
+    const captureButton = modal.querySelector('[data-camera-capture]');
+    let stream = null;
+    let closed = false;
+    const onEscape = event => {
+        if (event.key === 'Escape' && !closed) tutupModal();
+    };
+
+    const tutupModal = (hapusInput = true) => {
+        closed = true;
+        stream?.getTracks().forEach(track => track.stop());
+        document.removeEventListener('keydown', onEscape);
+        modal.remove();
+        if (hapusInput) input.remove();
+    };
+
+    modal.querySelectorAll('[data-camera-close], [data-camera-cancel]').forEach(button => {
+        button.addEventListener('click', () => tutupModal());
+    });
+    modal.addEventListener('click', event => {
+        if (event.target === modal) tutupModal();
+    });
+    document.addEventListener('keydown', onEscape);
+    document.body.appendChild(modal);
+
+    try {
+        const constraints = {
+            video: {
+                facingMode: { ideal: 'environment' },
+                width: { ideal: 1280 },
+                height: { ideal: 960 }
+            },
+            audio: false
+        };
+
+        try {
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (error) {
+            if (!['OverconstrainedError', 'ConstraintNotSatisfiedError'].includes(error.name)) throw error;
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+
+        if (closed) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+
+        video.srcObject = stream;
+        await video.play();
+        loading.classList.add('hidden');
+        captureButton.disabled = false;
+    } catch (error) {
+        tutupModal();
+        const pesan = error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError'
+            ? 'Izinkan akses kamera pada browser, lalu coba lagi. Kamera memerlukan koneksi HTTPS atau localhost.'
+            : 'Kamera tidak dapat dibuka. Periksa koneksi kamera atau pilih foto dari galeri.';
+        Swal.fire({ icon: 'error', title: 'Kamera tidak tersedia', text: pesan });
+        return;
+    }
+
+    captureButton.addEventListener('click', () => {
+        if (!video.videoWidth || !video.videoHeight) return;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(blob => {
+            if (!blob) {
+                Swal.fire({ icon: 'error', title: 'Foto gagal diambil', text: 'Coba ambil foto sekali lagi.' });
+                return;
+            }
+
+            try {
+                const file = new File([blob], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' });
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                input.files = transfer.files;
+                form.appendChild(input);
+                tutupModal(false);
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            } catch (error) {
+                tutupModal();
+                Swal.fire({ icon: 'error', title: 'Foto gagal diproses', text: 'Browser tidak mendukung pemrosesan foto kamera.' });
+            }
+        }, 'image/jpeg', 0.92);
+    });
+}
+
 function initPhotoUploads() {
     const sheet = document.getElementById('photo-source-sheet');
     const panel = document.getElementById('photo-source-panel');
@@ -1102,10 +1219,6 @@ function initPhotoUploads() {
         input.dataset.beforeUpload = 'true';
         input.dataset.itemId = String(itemId);
 
-        if (capture) {
-            input.setAttribute('capture', 'environment');
-        }
-
         input.addEventListener('change', async function () {
             const file = input.files?.[0];
 
@@ -1154,8 +1267,12 @@ function initPhotoUploads() {
             box.dataset.photoSelected = 'true';
         });
 
-        form.appendChild(input);
-        input.click();
+        if (capture) {
+            ambilFotoDariKamera(input, form, box);
+        } else {
+            form.appendChild(input);
+            input.click();
+        }
     }
 
     document.addEventListener('click', function (event) {
@@ -1311,10 +1428,6 @@ function initPhotoAfterUploads() {
         input.dataset.afterUpload = 'true';
         input.dataset.itemId = String(itemId);
 
-        if (capture) {
-            input.setAttribute('capture', 'environment');
-        }
-
         input.addEventListener('change', async function () {
             const file = input.files?.[0];
 
@@ -1363,8 +1476,12 @@ function initPhotoAfterUploads() {
             box.dataset.afterPhotoSelected = 'true';
         });
 
-        form.appendChild(input);
-        input.click();
+        if (capture) {
+            ambilFotoDariKamera(input, form, box);
+        } else {
+            form.appendChild(input);
+            input.click();
+        }
     }
 
     document.addEventListener('click', function (event) {
@@ -1391,7 +1508,41 @@ function initPhotoAfterUploads() {
         activeForm = form;
         activeItemId = String(itemId);
 
-        bukaSheet();
+        const foto = box.querySelector('img');
+
+        if (!foto) {
+            bukaSheet();
+            return;
+        }
+
+        Swal.fire({
+            title: 'Foto After',
+            text: 'Pilih tindakan untuk foto ini.',
+            icon: 'question',
+            showDenyButton: true,
+            showCancelButton: true,
+            confirmButtonText: 'Lihat Foto',
+            denyButtonText: 'Ubah Foto',
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#2563eb',
+            denyButtonColor: '#eab308',
+            cancelButtonColor: '#64748b',
+            reverseButtons: true
+        }).then(result => {
+            if (result.isConfirmed) {
+                Swal.fire({
+                    imageUrl: foto.dataset.photoZoom || foto.src,
+                    imageAlt: foto.alt || 'Foto After',
+                    showCloseButton: true,
+                    showConfirmButton: false,
+                    width: 'min(92vw, 900px)',
+                    background: '#0f172a',
+                    customClass: { image: 'max-h-[80vh] object-contain' }
+                });
+            } else if (result.isDenied) {
+                bukaSheet();
+            }
+        });
     });
 
     document.addEventListener('submit', function (event) {
@@ -2334,6 +2485,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', event => {
         const photo = event.target.closest('[data-photo-zoom]');
         if (!photo) return;
+
+        // Foto After pada halaman edit memakai pilihan Lihat/Ubah khusus.
+        if (photo.closest('.item-foto-after-container')) return;
 
         Swal.fire({
             imageUrl: photo.dataset.photoZoom,
