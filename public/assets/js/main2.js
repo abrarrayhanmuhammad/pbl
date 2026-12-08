@@ -1056,20 +1056,20 @@ async function ambilFotoDariKamera(input, form, box) {
     }
 
     const modal = document.createElement('div');
-    modal.className = 'fixed inset-0 z-[10000] bg-black/90 flex items-center justify-center p-4';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center;padding:16px;';
     modal.innerHTML = `
-        <div class="w-full max-w-2xl bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 shadow-2xl">
-            <div class="flex items-center justify-between p-4 border-b border-slate-700">
-                <h2 class="text-white font-bold">Ambil Foto</h2>
-                <button type="button" data-camera-close class="text-slate-300 hover:text-white px-3 py-1" aria-label="Tutup kamera">✕</button>
+        <div style="width:min(100%,672px);background:#0f172a;border:1px solid #334155;border-radius:16px;overflow:hidden;box-shadow:0 25px 50px -12px rgba(0,0,0,.5);">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid #334155;">
+                <h2 style="margin:0;color:#fff;font-size:16px;font-weight:700;">Ambil Foto</h2>
+                <button type="button" data-camera-close style="color:#cbd5e1;background:transparent;border:0;padding:6px 10px;font-size:22px;line-height:1;cursor:pointer;" aria-label="Tutup kamera">&times;</button>
             </div>
-            <div class="bg-black aspect-video flex items-center justify-center">
-                <video data-camera-video autoplay playsinline muted class="w-full h-full object-contain"></video>
-                <p data-camera-loading class="absolute text-white text-sm">Menghubungkan kamera…</p>
+            <div style="position:relative;width:100%;aspect-ratio:16/9;max-height:65vh;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                <video data-camera-video autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;"></video>
+                <p data-camera-loading style="position:absolute;margin:0;color:#fff;font-size:14px;">Menghubungkan kamera...</p>
             </div>
-            <div class="flex justify-end gap-3 p-4">
-                <button type="button" data-camera-cancel class="px-4 py-2 rounded-xl bg-slate-700 text-white font-semibold">Batal</button>
-                <button type="button" data-camera-capture disabled class="px-5 py-2 rounded-xl bg-yellow-400 text-slate-900 font-bold disabled:opacity-50">Ambil Foto</button>
+            <div style="display:flex;justify-content:flex-end;gap:12px;padding:16px;">
+                <button type="button" data-camera-cancel style="padding:10px 16px;border:0;border-radius:12px;background:#334155;color:#fff;font-weight:600;cursor:pointer;">Batal</button>
+                <button type="button" data-camera-capture disabled style="padding:10px 20px;border:0;border-radius:12px;background:#facc15;color:#0f172a;font-weight:700;cursor:not-allowed;opacity:.5;">Ambil Foto</button>
             </div>
         </div>
     `;
@@ -1126,6 +1126,8 @@ async function ambilFotoDariKamera(input, form, box) {
         await video.play();
         loading.classList.add('hidden');
         captureButton.disabled = false;
+        captureButton.style.opacity = '1';
+        captureButton.style.cursor = 'pointer';
     } catch (error) {
         tutupModal();
         const pesan = error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError'
