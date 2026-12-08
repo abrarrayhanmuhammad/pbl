@@ -1508,7 +1508,41 @@ function initPhotoAfterUploads() {
         activeForm = form;
         activeItemId = String(itemId);
 
-        bukaSheet();
+        const foto = box.querySelector('img');
+
+        if (!foto) {
+            bukaSheet();
+            return;
+        }
+
+        Swal.fire({
+            title: 'Foto After',
+            text: 'Pilih tindakan untuk foto ini.',
+            icon: 'question',
+            showDenyButton: true,
+            showCancelButton: true,
+            confirmButtonText: 'Lihat Foto',
+            denyButtonText: 'Ubah Foto',
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#2563eb',
+            denyButtonColor: '#eab308',
+            cancelButtonColor: '#64748b',
+            reverseButtons: true
+        }).then(result => {
+            if (result.isConfirmed) {
+                Swal.fire({
+                    imageUrl: foto.dataset.photoZoom || foto.src,
+                    imageAlt: foto.alt || 'Foto After',
+                    showCloseButton: true,
+                    showConfirmButton: false,
+                    width: 'min(92vw, 900px)',
+                    background: '#0f172a',
+                    customClass: { image: 'max-h-[80vh] object-contain' }
+                });
+            } else if (result.isDenied) {
+                bukaSheet();
+            }
+        });
     });
 
     document.addEventListener('submit', function (event) {
@@ -2451,6 +2485,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', event => {
         const photo = event.target.closest('[data-photo-zoom]');
         if (!photo) return;
+
+        // Foto After pada halaman edit memakai pilihan Lihat/Ubah khusus.
+        if (photo.closest('.item-foto-after-container')) return;
 
         Swal.fire({
             imageUrl: photo.dataset.photoZoom,
