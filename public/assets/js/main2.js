@@ -1048,6 +1048,20 @@ function tampilkanPratinjauFoto(box, file, alt) {
 }
 
 async function ambilFotoDariKamera(input, form, box) {
+    const userAgent = navigator.userAgent || '';
+    const isAppleTablet = /Macintosh/i.test(userAgent) && navigator.maxTouchPoints > 1;
+    const isMobileDevice = navigator.userAgentData?.mobile === true
+        || /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)
+        || isAppleTablet;
+
+    if (isMobileDevice) {
+        input.setAttribute('accept', 'image/*');
+        input.setAttribute('capture', 'environment');
+        form.appendChild(input);
+        input.click();
+        return;
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
         input.setAttribute('capture', 'environment');
         form.appendChild(input);
@@ -1067,6 +1081,12 @@ async function ambilFotoDariKamera(input, form, box) {
                 <video data-camera-video autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;"></video>
                 <p data-camera-loading style="position:absolute;margin:0;color:#fff;font-size:14px;">Menghubungkan kamera...</p>
             </div>
+            <div style="padding:12px 16px 0;background:#0f172a;">
+                <label style="display:block;color:#cbd5e1;font-size:12px;font-weight:600;">Pilih kamera
+                    <select data-camera-select style="display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#fff;font-size:14px;"></select>
+                </label>
+                <p data-camera-error hidden style="margin:10px 0 0;color:#fca5a5;font-size:12px;line-height:1.5;"></p>
+            </div>
             <div style="display:flex;justify-content:flex-end;gap:12px;padding:16px;">
                 <button type="button" data-camera-cancel style="padding:10px 16px;border:0;border-radius:12px;background:#334155;color:#fff;font-weight:600;cursor:pointer;">Batal</button>
                 <button type="button" data-camera-capture disabled style="padding:10px 20px;border:0;border-radius:12px;background:#facc15;color:#0f172a;font-weight:700;cursor:not-allowed;opacity:.5;">Ambil Foto</button>
@@ -1077,14 +1097,19 @@ async function ambilFotoDariKamera(input, form, box) {
     const video = modal.querySelector('[data-camera-video]');
     const loading = modal.querySelector('[data-camera-loading]');
     const captureButton = modal.querySelector('[data-camera-capture]');
+    const cameraSelect = modal.querySelector('[data-camera-select]');
+    const cameraError = modal.querySelector('[data-camera-error]');
     let stream = null;
     let closed = false;
+    let cameraRequestId = 0;
+    loading.style.cssText = 'position:absolute;margin:0;color:#fff;font-size:14px;';
     const onEscape = event => {
         if (event.key === 'Escape' && !closed) tutupModal();
     };
 
     const tutupModal = (hapusInput = true) => {
         closed = true;
+        cameraRequestId++;
         stream?.getTracks().forEach(track => track.stop());
         document.removeEventListener('keydown', onEscape);
         modal.remove();
@@ -1100,42 +1125,107 @@ async function ambilFotoDariKamera(input, form, box) {
     document.addEventListener('keydown', onEscape);
     document.body.appendChild(modal);
 
-    try {
-        const constraints = {
-            video: {
-                facingMode: { ideal: 'environment' },
-                width: { ideal: 1280 },
-                height: { ideal: 960 }
-            },
-            audio: false
-        };
+    function hentikanStream() {
+        stream?.getTracks().forEach(track => track.stop());
+        stream = null;
+        video.srcObject = null;
+    }
+
+    async function muatDaftarKamera(deviceIdAktif = '') {
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cameras = devices.filter(device => device.kind === 'videoinput');
+            const selectedDeviceId = deviceIdAktif || cameraSelect.value;
+
+            cameraSelect.replaceChildren(new Option('Kamera otomatis', ''));
+            cameras.forEach((camera, index) => {
+                cameraSelect.add(new Option(camera.label || `Kamera ${index + 1}`, camera.deviceId));
+            });
+            cameraSelect.style.display = cameras.length < 2 ? 'none' : 'block';
+
+            if (selectedDeviceId && cameras.some(camera => camera.deviceId === selectedDeviceId)) {
+                cameraSelect.value = selectedDeviceId;
+            } else {
+                cameraSelect.value = '';
+            }
+
+            return cameras.length;
+        } catch (error) {
+            console.warn('Daftar kamera tidak dapat dimuat:', error);
+            cameraSelect.style.display = 'none';
+            return 0;
+        }
+    }
+
+    async function bukaKamera(deviceId = '') {
+        if (closed) return;
+
+        const requestId = ++cameraRequestId;
+        hentikanStream();
+        cameraError.hidden = true;
+        captureButton.disabled = true;
+        captureButton.style.opacity = '.5';
+        captureButton.style.cursor = 'not-allowed';
+        loading.textContent = 'Menghubungkan kamera...';
+        loading.hidden = false;
+
+        const constraints = deviceId
+            ? { video: { deviceId: { exact: deviceId } }, audio: false }
+            : {
+                video: {
+                    facingMode: { ideal: 'environment' },
+                    width: { ideal: 1280 },
+                    height: { ideal: 960 }
+                },
+                audio: false
+            };
 
         try {
-            stream = await navigator.mediaDevices.getUserMedia(constraints);
+            const newStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+            if (closed || requestId !== cameraRequestId) {
+                newStream.getTracks().forEach(track => track.stop());
+                return;
+            }
+
+            stream = newStream;
+            video.srcObject = stream;
+            const activeTrack = stream.getVideoTracks()[0];
+            activeTrack?.addEventListener('ended', () => {
+                if (closed || stream?.getVideoTracks()[0] !== activeTrack) return;
+
+                captureButton.disabled = true;
+                captureButton.style.opacity = '.5';
+                captureButton.style.cursor = 'not-allowed';
+                cameraError.textContent = 'Kamera terputus. Pilih kamera lain dari daftar untuk melanjutkan.';
+                cameraError.hidden = false;
+                muatDaftarKamera();
+            }, { once: true });
+
+            await video.play();
+            loading.hidden = true;
+            captureButton.disabled = false;
+            captureButton.style.opacity = '1';
+            captureButton.style.cursor = 'pointer';
+
+            const activeDeviceId = deviceId || video.srcObject.getVideoTracks()[0]?.getSettings().deviceId || '';
+            await muatDaftarKamera(activeDeviceId);
         } catch (error) {
-            if (!['OverconstrainedError', 'ConstraintNotSatisfiedError'].includes(error.name)) throw error;
-            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        }
+            if (closed || requestId !== cameraRequestId) return;
 
-        if (closed) {
-            stream.getTracks().forEach(track => track.stop());
-            return;
+            hentikanStream();
+            loading.hidden = true;
+            cameraError.textContent = error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError'
+                ? 'Akses kamera ditolak. Izinkan akses kamera pada browser, lalu pilih kamera lain atau coba lagi.'
+                : 'Kamera ini tidak dapat dibuka atau sudah terputus. Pilih kamera lain dari daftar, lalu coba lagi.';
+            cameraError.hidden = false;
+            await muatDaftarKamera(deviceId);
         }
-
-        video.srcObject = stream;
-        await video.play();
-        loading.classList.add('hidden');
-        captureButton.disabled = false;
-        captureButton.style.opacity = '1';
-        captureButton.style.cursor = 'pointer';
-    } catch (error) {
-        tutupModal();
-        const pesan = error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError'
-            ? 'Izinkan akses kamera pada browser, lalu coba lagi. Kamera memerlukan koneksi HTTPS atau localhost.'
-            : 'Kamera tidak dapat dibuka. Periksa koneksi kamera atau pilih foto dari galeri.';
-        Swal.fire({ icon: 'error', title: 'Kamera tidak tersedia', text: pesan });
-        return;
     }
+
+    cameraSelect.addEventListener('change', () => bukaKamera(cameraSelect.value));
+    await muatDaftarKamera();
+    await bukaKamera();
 
     captureButton.addEventListener('click', () => {
         if (!video.videoWidth || !video.videoHeight) return;
