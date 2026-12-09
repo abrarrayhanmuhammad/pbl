@@ -3,3 +3,7 @@ vendor/**/* linguist-vendored
 
 # Memaksa semua file .php dibaca sebagai bahasa PHP
 *.php linguist-language=PHP
+
+*.js linguist-detectable=true
+*.js linguist-vendored=false
+*.js linguist-generated=false
