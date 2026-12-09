@@ -1,0 +1,351 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: "Inter", "Segoe UI", Arial, sans-serif;
+    background: #f5f7fb;
+    color: #1f2937;
+    line-height: 1.5;
+}
+
+
+/* =========================
+   LOGIN CONTAINER
+========================= */
+
+.login-container {
+    min-height: 100vh;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    padding: 24px;
+}
+
+
+/* =========================
+   LOGIN CARD
+========================= */
+
+.login-card {
+    width: 100%;
+    max-width: 420px;
+
+    padding: 36px;
+
+    background: #ffffff;
+
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.05);
+}
+
+
+/* =========================
+   BRAND
+========================= */
+
+.brand {
+    text-align: center;
+}
+
+.brand h1 {
+    font-size: 24px;
+    font-weight: 700;
+
+    line-height: 1.3;
+
+    color: #111827;
+
+    margin-bottom: 7px;
+}
+
+.brand p {
+    font-size: 13px;
+    font-weight: 400;
+
+    color: #6b7280;
+
+    line-height: 1.5;
+}
+
+
+/* =========================
+   DIVIDER
+========================= */
+
+.divider {
+    height: 1px;
+
+    background: #e5e7eb;
+
+    margin: 24px 0;
+}
+
+
+/* =========================
+   FORM
+========================= */
+
+.form-group {
+    margin-bottom: 18px;
+}
+
+.form-group label {
+    display: block;
+
+    margin-bottom: 7px;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    color: #374151;
+}
+
+.form-group input {
+    width: 100%;
+    height: 44px;
+
+    padding: 10px 12px;
+
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+
+    outline: none;
+
+    background: #ffffff;
+    color: #111827;
+
+    font-family: "Inter", "Segoe UI", Arial, sans-serif;
+    font-size: 14px;
+
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.form-group input:focus {
+    border-color: #111827;
+
+    box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.08);
+}
+
+.form-group input::placeholder {
+    color: #9ca3af;
+}
+
+
+/* =========================
+   BUTTON
+========================= */
+
+button {
+    width: 100%;
+    min-height: 44px;
+
+    padding: 10px 16px;
+
+    border: 1px solid #111827;
+    border-radius: 8px;
+
+    background: #111827;
+    color: #ffffff;
+
+    font-family: "Inter", "Segoe UI", Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    transition:
+        background-color 0.2s ease,
+        transform 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+button:hover {
+    background: #374151;
+
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+
+button:active {
+    transform: translateY(1px);
+}
+
+
+/* =========================
+   BOTTOM DIVIDER
+========================= */
+
+.bottom-divider {
+    margin: 22px 0 14px;
+}
+
+
+/* =========================
+   NOTE
+========================= */
+
+.note {
+    text-align: center;
+
+    font-size: 12px;
+    font-weight: 400;
+
+    color: #6b7280;
+
+    line-height: 1.6;
+}
+
+
+/* =========================
+   ERROR MESSAGE
+========================= */
+
+.error-message {
+    padding: 11px 12px;
+
+    margin-bottom: 18px;
+
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+
+    background: #f9fafb;
+    color: #374151;
+
+    text-align: center;
+
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+
+/* =========================
+   TABLET
+========================= */
+
+@media (max-width: 900px) {
+
+    .login-container {
+        padding: 20px;
+    }
+
+    .login-card {
+        max-width: 400px;
+        padding: 32px;
+    }
+
+    .brand h1 {
+        font-size: 23px;
+    }
+
+}
+
+
+/* =========================
+   MOBILE
+========================= */
+
+@media (max-width: 600px) {
+
+    .login-container {
+        padding: 16px;
+    }
+
+    .login-card {
+        max-width: 100%;
+
+        padding: 28px 22px;
+
+        border-radius: 12px;
+    }
+
+    .brand h1 {
+        font-size: 21px;
+    }
+
+    .brand p {
+        font-size: 12px;
+    }
+
+    .divider {
+        margin: 20px 0;
+    }
+
+    .form-group {
+        margin-bottom: 16px;
+    }
+
+    .form-group label {
+        font-size: 12px;
+    }
+
+    .form-group input {
+        height: 44px;
+        font-size: 14px;
+    }
+
+    button {
+        min-height: 44px;
+        font-size: 14px;
+    }
+
+}
+
+
+/* =========================
+   SMALL MOBILE
+========================= */
+
+@media (max-width: 380px) {
+
+    .login-container {
+        padding: 12px;
+    }
+
+    .login-card {
+        padding: 24px 18px;
+
+        border-radius: 10px;
+    }
+
+    .brand h1 {
+        font-size: 20px;
+    }
+
+    .brand p {
+        font-size: 11px;
+    }
+
+    .form-group label {
+        font-size: 12px;
+    }
+
+    .form-group input {
+        height: 42px;
+
+        padding: 9px 10px;
+
+        font-size: 13px;
+    }
+
+    button {
+        min-height: 42px;
+        font-size: 13px;
+    }
+
+    .note {
+        font-size: 11px;
+    }
+
+    .error-message {
+        font-size: 11px;
+    }
+
+}
