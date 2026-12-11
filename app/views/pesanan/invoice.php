@@ -278,9 +278,7 @@ require_once __DIR__ . '/../layouts/header.php';
                 Swal.fire({
                     icon: 'success',
                     title: 'Invoice diunduh',
-                    text: 'File PNG invoice berhasil dibuat.',
-                    timer: 1800,
-                    showConfirmButton: false
+                    text: 'File PNG invoice berhasil dibuat.'
                 });
             }
 

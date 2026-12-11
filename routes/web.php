@@ -47,6 +47,8 @@ if ($uri === '/' && $method === 'GET') {
     $pesananController->detail();
 } elseif ($uri === '/pesanan/updateStatus' && $method === 'POST') {
     $pesananController->updateStatus();
+} elseif ($uri === '/pesanan/updateFoto' && $method === 'POST') {
+    $pesananController->updateFoto();
 } elseif ($uri === '/pesanan/detail-data' && $method === 'GET') {
     $pesananController->detailData();
 } elseif ($uri === '/invoice' && $method === 'GET') {

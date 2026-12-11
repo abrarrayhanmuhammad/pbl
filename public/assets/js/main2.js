@@ -1711,14 +1711,107 @@ function initPhotoAfterUploads() {
 // 6. Master-Detail Order Selection:
 // - On Desktop: Seamless in-place switch on right panel (Persis 100% Desain Asli)
 // - On Mobile: Navigate to detail_pesanan.php without scrolling
+const PESANAN_RETURN_STATE_KEY = 'kickdropshoe.pesanan.return-state';
+
+function bacaStateKembaliPesanan() {
+    try {
+        const raw = sessionStorage.getItem(PESANAN_RETURN_STATE_KEY);
+        if (!raw) return null;
+
+        const state = JSON.parse(raw);
+        if (!state || Date.now() - state.createdAt > 8 * 60 * 60 * 1000) {
+            sessionStorage.removeItem(PESANAN_RETURN_STATE_KEY);
+            return null;
+        }
+
+        return state;
+    } catch (error) {
+        return null;
+    }
+}
+
+function simpanStateKembaliPesanan(orderId) {
+    if (!orderId) return;
+
+    try {
+        sessionStorage.setItem(PESANAN_RETURN_STATE_KEY, JSON.stringify({
+            orderId: String(orderId),
+            listUrl: window.location.pathname + window.location.search,
+            createdAt: Date.now()
+        }));
+    } catch (error) {
+        // Penyimpanan sesi bisa tidak tersedia pada mode privat tertentu.
+    }
+}
+
+function initNavigasiKembaliPesanan() {
+    document.addEventListener('click', event => {
+        if (event.defaultPrevented) return;
+
+        const link = event.target.closest('a[href]');
+        const state = bacaStateKembaliPesanan();
+        if (!link || !state) return;
+
+        let tujuan;
+        try {
+            tujuan = new URL(link.href, window.location.origin);
+        } catch (error) {
+            return;
+        }
+
+        if (tujuan.origin !== window.location.origin || tujuan.pathname !== '/pesanan') return;
+
+        event.preventDefault();
+        window.location.assign(state.listUrl || '/pesanan');
+    });
+
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+
+        let actionPath;
+        try {
+            actionPath = new URL(form.action, window.location.origin).pathname;
+        } catch (error) {
+            return;
+        }
+
+        if (actionPath !== '/pesanan/simpanEdit') return;
+
+        const state = bacaStateKembaliPesanan();
+        if (!state?.listUrl) return;
+
+        let input = form.querySelector('input[name="return_url"]');
+        if (!input) {
+            input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'return_url';
+            form.appendChild(input);
+        }
+        input.value = state.listUrl;
+    });
+
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted || window.location.pathname !== '/pesanan') return;
+        try {
+            sessionStorage.removeItem(PESANAN_RETURN_STATE_KEY);
+        } catch (error) {
+            // Abaikan jika sessionStorage dinonaktifkan browser.
+        }
+    });
+}
+
 function initMasterDetailOrders() {
     const cards = document.querySelectorAll('.order-card-item');
 
     if (!cards.length) return;
 
+    const returnState = bacaStateKembaliPesanan();
+
     const detailCache = new Map();
     let activeRequestController = null;
     let selectedOrderId = null;
+    let currentStatus = '';
 
     const el = {
         title: document.getElementById('detail-title'),
@@ -1741,6 +1834,16 @@ function initMasterDetailOrders() {
 
     function rupiah(value) {
         return 'Rp ' + Number(value || 0).toLocaleString('id-ID');
+    }
+
+    function aturPilihanStatus(status) {
+        if (!el.status) return;
+        const statuses = ['Menunggu', 'Diproses', 'Selesai', 'Diambil'];
+        const index = statuses.indexOf(status);
+        Array.from(el.status.options).forEach(option => {
+            const optionIndex = statuses.indexOf(option.value);
+            option.disabled = index < 0 || Math.abs(optionIndex - index) > 1;
+        });
     }
 
     function tanggal(value) {
@@ -1768,6 +1871,10 @@ function initMasterDetailOrders() {
         }
 
         return hasil;
+    }
+
+    function tandaiKembaliKeDaftar(orderId) {
+        simpanStateKembaliPesanan(orderId || selectedOrderId);
     }
 
     function buatUrlFoto(foto) {
@@ -1985,6 +2092,7 @@ function initMasterDetailOrders() {
 
         if (!id || selectedOrderId === id) return;
         selectedOrderId = id;
+        if (el.status) el.status.disabled = true;
         if (activeRequestController) {
             activeRequestController.abort();
             activeRequestController = null;
@@ -2130,6 +2238,9 @@ function initMasterDetailOrders() {
 
             if (el.status) {
                 el.status.value = p.status || '';
+                currentStatus = p.status || '';
+                aturPilihanStatus(currentStatus);
+                el.status.disabled = false;
             }
 
             if (el.itemsCount) {
@@ -2140,7 +2251,9 @@ function initMasterDetailOrders() {
             tampilkanBarang(barang);
 
             if (typeof tampilkanDokumentasiFoto === 'function') {
-                tampilkanDokumentasiFoto(barang);
+                tampilkanDokumentasiFoto(barang, p.id_pesanan, () => {
+                    if (selectedOrderId === String(p.id_pesanan)) aturTombolDokumentasi(p, barang);
+                });
             }
 
             if (el.whatsappCustomer) {
@@ -2184,16 +2297,93 @@ function initMasterDetailOrders() {
                     )
                 );
             }
+            if (el.status) el.status.disabled = true;
         }
+    }
+
+    if (el.status) {
+        el.status.addEventListener('change', async function () {
+            const idPesanan = selectedOrderId;
+            const statusBaru = el.status.value;
+            if (!idPesanan || !statusBaru || statusBaru === currentStatus) return;
+
+            const statusLama = currentStatus;
+            el.status.disabled = true;
+
+            try {
+                const response = await fetch('/pesanan/updateStatus', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        id_pesanan: idPesanan,
+                        status: statusBaru,
+                        csrf_token: document.getElementById('pesanan-csrf-data')?.dataset.token
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    throw new Error(result.message || 'Status gagal diperbarui.');
+                }
+
+                const cache = detailCache.get(idPesanan);
+                if (cache?.pesanan) {
+                    cache.pesanan.status = statusBaru;
+                    cache.pesanan.tanggal_selesai = result.tanggal_selesai;
+                }
+
+                const masihTerpilih = selectedOrderId === idPesanan;
+                if (masihTerpilih) {
+                    currentStatus = statusBaru;
+                    el.status.value = statusBaru;
+                    aturPilihanStatus(currentStatus);
+                    if (el.dateOut) el.dateOut.textContent = tanggal(result.tanggal_selesai);
+                    el.status.disabled = false;
+                }
+
+                const card = Array.from(cards).find(item => item.dataset.id === String(idPesanan));
+                const badge = card?.querySelector('.order-status-badge');
+                if (badge) {
+                    badge.textContent = statusBaru;
+                    badge.classList.remove('bg-slate-100', 'text-slate-600', 'bg-yellow-100', 'text-yellow-800', 'bg-emerald-100', 'text-emerald-700');
+                    const style = {
+                        Menunggu: ['bg-slate-100', 'text-slate-600'],
+                        Diproses: ['bg-yellow-100', 'text-yellow-800'],
+                        Selesai: ['bg-emerald-100', 'text-emerald-700'],
+                        Diambil: ['bg-emerald-100', 'text-emerald-700']
+                    }[statusBaru];
+                    badge.classList.add(...style);
+                }
+
+                Swal.fire({ icon: 'success', title: 'Status diperbarui', text: result.message || 'Status pesanan berhasil diperbarui.' });
+            } catch (error) {
+                if (selectedOrderId === idPesanan) {
+                    currentStatus = statusLama;
+                    el.status.value = statusLama;
+                    aturPilihanStatus(statusLama);
+                    el.status.disabled = false;
+                }
+                const message = error.name === 'TypeError'
+                    ? 'Koneksi bermasalah. Periksa jaringan lalu coba lagi.'
+                    : error.message;
+                Swal.fire({ icon: 'error', title: 'Status belum berubah', text: message || 'Status gagal diperbarui.' });
+            }
+        });
     }
 
     cards.forEach(function (card) {
         card.addEventListener('click', function (clickEvent) {
             if (window.innerWidth < 1024) {
                 if (clickEvent.target.closest('a')) {
+                    const linkDetail = clickEvent.target.closest('a[href*="/pesanan/detail"]');
+                    if (linkDetail) tandaiKembaliKeDaftar(card.dataset.id);
                     return;
                 }
 
+                tandaiKembaliKeDaftar(card.dataset.id);
                 window.location.href = '/pesanan/detail?id=' + encodeURIComponent(card.dataset.id);
                 return;
             }
@@ -2201,6 +2391,20 @@ function initMasterDetailOrders() {
             pilihPesanan(card);
         });
     });
+
+    [el.edit, el.aktivitas, el.invoice].forEach(link => {
+        link?.addEventListener('click', () => tandaiKembaliKeDaftar(selectedOrderId));
+    });
+
+    if (returnState && window.location.pathname === '/pesanan') {
+        const selectedCard = Array.from(cards).find(card => card.dataset.id === String(returnState.orderId));
+        try {
+            sessionStorage.removeItem(PESANAN_RETURN_STATE_KEY);
+        } catch (error) {
+            // Abaikan jika sessionStorage dinonaktifkan browser.
+        }
+        if (selectedCard) requestAnimationFrame(() => pilihPesanan(selectedCard));
+    }
 
 }
 
@@ -2223,7 +2427,7 @@ function initOrderFilter() {
 }
 
 
-function tampilkanDokumentasiFoto(barang) {
+function tampilkanDokumentasiFoto(barang, idPesanan, setelahFotoDiubah = null) {
     const beforeContainer = document.getElementById('detail-photos-before');
     const afterContainer = document.getElementById('detail-photos-after');
 
@@ -2296,7 +2500,98 @@ function tampilkanDokumentasiFoto(barang) {
             box.append(icon, text);
         }
 
-        card.append(title, box);
+        const actions = document.createElement('div');
+        actions.className = 'flex gap-2 mt-2';
+        const buttonClass = 'flex-1 px-2 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition';
+
+        const buatInputFoto = (gunakanKamera) => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/jpeg,image/png,image/webp';
+            input.hidden = true;
+            document.body.appendChild(input);
+
+            input.addEventListener('cancel', () => input.remove(), { once: true });
+            input.addEventListener('change', async () => {
+                const file = input.files?.[0];
+                if (!file) {
+                    input.remove();
+                    return;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                    input.remove();
+                    Swal.fire({ icon: 'warning', title: 'Foto terlalu besar', text: 'Ukuran foto maksimal 5 MB.' });
+                    return;
+                }
+                if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                    input.remove();
+                    Swal.fire({ icon: 'warning', title: 'Format foto tidak didukung', text: 'Pilih foto berformat JPG, PNG, atau WEBP.' });
+                    return;
+                }
+
+                const fotoUpload = await compressPhotoForUpload(file);
+                const formData = new FormData();
+                formData.append('csrf_token', document.getElementById('pesanan-csrf-data')?.dataset.token || '');
+                formData.append('id_pesanan', String(idPesanan));
+                formData.append('id_detail_pesanan', String(item.id_detail_pesanan));
+                formData.append('jenis', jenis);
+                formData.append('foto', fotoUpload, fotoUpload.name);
+
+                Swal.fire({ title: 'Mengunggah foto…', allowOutsideClick: false, allowEscapeKey: false, didOpen: () => Swal.showLoading() });
+                try {
+                    const response = await fetch('/pesanan/updateFoto', {
+                        method: 'POST',
+                        body: formData,
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success) throw new Error(result.message || 'Foto gagal diperbarui.');
+
+                    const property = jenis === 'before' ? 'foto_before' : 'foto_sesudah';
+                    item[property] = result.path;
+                    const img = document.createElement('img');
+                    img.src = '/' + String(result.path).replace(/^\/+/, '') + '?v=' + Date.now();
+                    img.alt = jenis === 'before' ? 'Foto sebelum dicuci' : 'Foto sesudah dicuci';
+                    img.className = 'w-full h-full object-cover cursor-zoom-in';
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    img.dataset.photoZoom = img.src;
+                    box.replaceChildren(img);
+                    box.classList.remove('text-slate-400');
+                    if (typeof setelahFotoDiubah === 'function') setelahFotoDiubah();
+                    Swal.fire({ icon: 'success', title: 'Foto diperbarui', text: result.message });
+                } catch (error) {
+                    const pesan = error.name === 'TypeError'
+                        ? 'Koneksi bermasalah. Periksa jaringan lalu coba lagi.'
+                        : error.message;
+                    Swal.fire({ icon: 'error', title: 'Foto belum diperbarui', text: pesan || 'Silakan coba lagi.' });
+                } finally {
+                    input.remove();
+                }
+            }, { once: true });
+
+            if (gunakanKamera) {
+                ambilFotoDariKamera(input, document.body, box);
+            } else {
+                input.click();
+            }
+        };
+
+        const galleryButton = document.createElement('button');
+        galleryButton.type = 'button';
+        galleryButton.className = buttonClass;
+        galleryButton.textContent = 'Pilih Foto';
+        galleryButton.addEventListener('click', () => buatInputFoto(false));
+
+        const cameraButton = document.createElement('button');
+        cameraButton.type = 'button';
+        cameraButton.className = buttonClass;
+        cameraButton.textContent = 'Kamera';
+        cameraButton.addEventListener('click', () => buatInputFoto(true));
+        actions.append(galleryButton, cameraButton);
+
+        card.append(title, box, actions);
         return card;
     }
 
@@ -2573,6 +2868,7 @@ document.addEventListener('click', function (event) {
 
 document.addEventListener('DOMContentLoaded', () => {
     console.log('KickDropShoe Engine Loaded.');
+    initNavigasiKembaliPesanan();
 
     document.addEventListener('click', event => {
         const photo = event.target.closest('[data-photo-zoom]');

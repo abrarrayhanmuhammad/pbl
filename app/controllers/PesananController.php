@@ -684,6 +684,18 @@ class PesananController
         }
 
         $urlEdit = '/pesanan/edit?id=' . (int) $idPesanan;
+        $urlKembali = '/pesanan';
+        $returnUrl = $_POST['return_url'] ?? null;
+        if (
+            is_string($returnUrl) &&
+            str_starts_with($returnUrl, '/pesanan') &&
+            !str_starts_with($returnUrl, '//') &&
+            !str_contains($returnUrl, "\r") &&
+            !str_contains($returnUrl, "\n") &&
+            parse_url($returnUrl, PHP_URL_PATH) === '/pesanan'
+        ) {
+            $urlKembali = $returnUrl;
+        }
 
         $nama = trim($_POST['nama_customer'] ?? '');
         $noWa = trim($_POST['no_wa'] ?? '');
@@ -1391,7 +1403,7 @@ class PesananController
             }
 
             $_SESSION['success'] = 'Pesanan berhasil diperbarui.';
-            header('Location: /pesanan');
+            header('Location: ' . $urlKembali);
             exit;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -1918,6 +1930,172 @@ class PesananController
                 'success' => false,
                 'message' => 'Gagal memperbarui status pesanan.'
             ]);
+        }
+    }
+
+    public function updateFoto(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+
+        if (empty($_SESSION['id_pegawai'])) {
+            http_response_code(401);
+            echo json_encode(['success' => false, 'message' => 'Silakan login kembali.']);
+            return;
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['success' => false, 'message' => 'Metode tidak diizinkan.']);
+            return;
+        }
+
+        if (
+            empty($_SESSION['csrf_token']) ||
+            !is_string($_POST['csrf_token'] ?? null) ||
+            !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+        ) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.']);
+            return;
+        }
+
+        $idPesanan = filter_var($_POST['id_pesanan'] ?? null, FILTER_VALIDATE_INT);
+        $idDetail = filter_var($_POST['id_detail_pesanan'] ?? null, FILTER_VALIDATE_INT);
+        $jenis = $_POST['jenis'] ?? '';
+        $file = $_FILES['foto'] ?? null;
+
+        if (
+            !$idPesanan || $idPesanan < 1 ||
+            !$idDetail || $idDetail < 1 ||
+            !in_array($jenis, ['before', 'after'], true) ||
+            !is_array($file)
+        ) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Data foto tidak valid.']);
+            return;
+        }
+
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Foto gagal diterima. Pastikan ukuran file maksimal 5 MB.']);
+            return;
+        }
+
+        $ukuran = (int) ($file['size'] ?? 0);
+        if ($ukuran < 1 || $ukuran > 5 * 1024 * 1024 || !is_uploaded_file($file['tmp_name'] ?? '')) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Foto tidak valid atau melebihi batas 5 MB.']);
+            return;
+        }
+
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+        $extensions = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+        if (!isset($extensions[$mime])) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Format foto harus JPG, PNG, atau WEBP.']);
+            return;
+        }
+
+        $folderRelatif = 'uploads/pesanan/' . $jenis;
+        $folderAbsolut = dirname(__DIR__, 2) . '/public/' . $folderRelatif;
+        $pathBaru = null;
+        $perubahanTersimpan = false;
+        $kolomFoto = $jenis === 'before' ? 'foto_before' : 'foto_sesudah';
+
+        try {
+            $this->db->beginTransaction();
+
+            $stmtPesanan = $this->db->prepare(
+                'SELECT id_pesanan FROM pesanan WHERE id_pesanan = :id FOR UPDATE'
+            );
+            $stmtPesanan->execute(['id' => $idPesanan]);
+            if (!$stmtPesanan->fetchColumn()) {
+                $this->db->rollBack();
+                http_response_code(404);
+                echo json_encode(['success' => false, 'message' => 'Pesanan tidak ditemukan.']);
+                return;
+            }
+
+            $stmtDetail = $this->db->prepare(
+                "SELECT {$kolomFoto} FROM detail_pesanan WHERE id_detail_pesanan = :detail AND id_pesanan = :pesanan FOR UPDATE"
+            );
+            $stmtDetail->execute(['detail' => $idDetail, 'pesanan' => $idPesanan]);
+            $fotoSaatIni = $stmtDetail->fetchColumn();
+            if ($fotoSaatIni === false) {
+                $this->db->rollBack();
+                http_response_code(404);
+                echo json_encode(['success' => false, 'message' => 'Barang pada pesanan tidak ditemukan.']);
+                return;
+            }
+
+            if (!is_dir($folderAbsolut) && !mkdir($folderAbsolut, 0755, true) && !is_dir($folderAbsolut)) {
+                throw new RuntimeException('Folder upload tidak dapat disiapkan.');
+            }
+
+            $namaFile = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+            $tujuanAbsolut = $folderAbsolut . DIRECTORY_SEPARATOR . $namaFile;
+            if (!move_uploaded_file($file['tmp_name'], $tujuanAbsolut)) {
+                throw new RuntimeException('Foto tidak dapat disimpan.');
+            }
+            $pathBaru = $folderRelatif . '/' . $namaFile;
+
+            $stmtUpdate = $this->db->prepare(
+                "UPDATE detail_pesanan SET {$kolomFoto} = :path WHERE id_detail_pesanan = :detail AND id_pesanan = :pesanan"
+            );
+            $stmtUpdate->execute(['path' => $pathBaru, 'detail' => $idDetail, 'pesanan' => $idPesanan]);
+            $this->db->commit();
+            $perubahanTersimpan = true;
+
+            if (is_string($fotoSaatIni) && str_starts_with($fotoSaatIni, $folderRelatif . '/')) {
+                $pathLamaAbsolut = $folderAbsolut . DIRECTORY_SEPARATOR . basename($fotoSaatIni);
+                if (is_file($pathLamaAbsolut) && !unlink($pathLamaAbsolut)) {
+                    error_log('Gagal menghapus foto pesanan lama: ' . $pathLamaAbsolut);
+                }
+            }
+
+            $kode = ambilKodePesanan($this->db, (int) $idPesanan);
+            catatLog(
+                $this->db,
+                'Pesanan',
+                'Ganti Foto ' . strtoupper($jenis),
+                $kode,
+                'Mengganti foto ' . strtoupper($jenis) . ' barang pada pesanan ' . $kode . '.'
+            );
+
+            echo json_encode([
+                'success' => true,
+                'message' => 'Foto ' . strtoupper($jenis) . ' berhasil diperbarui.',
+                'path' => $pathBaru,
+                'jenis' => $jenis,
+                'id_detail_pesanan' => (int) $idDetail,
+            ]);
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if (!$perubahanTersimpan && is_string($pathBaru)) {
+                $fileBaru = $folderAbsolut . DIRECTORY_SEPARATOR . basename($pathBaru);
+                if (is_file($fileBaru)) {
+                    unlink($fileBaru);
+                }
+            }
+            error_log('updateFotoPesanan: ' . $e->getMessage());
+            if ($perubahanTersimpan) {
+                echo json_encode([
+                    'success' => true,
+                    'message' => 'Foto berhasil diperbarui.',
+                    'path' => $pathBaru,
+                    'jenis' => $jenis,
+                    'id_detail_pesanan' => (int) $idDetail,
+                ]);
+                return;
+            }
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Foto belum berhasil diperbarui. Silakan coba lagi.']);
         }
     }
 
