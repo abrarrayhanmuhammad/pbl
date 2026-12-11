@@ -33,6 +33,37 @@ $body_class = $body_class ?? 'font-sans antialiased bg-brand-slateBg';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="/assets/css/tailwind.css">
     <script src="/assets/js/sweet.js"></script>
+    <script>
+        (() => {
+            const sweetAlertAsli = Swal.fire.bind(Swal);
+
+            Swal.fire = function (opsi, ...argumen) {
+                if (!opsi || typeof opsi !== 'object' || Array.isArray(opsi)) {
+                    return sweetAlertAsli(opsi, ...argumen);
+                }
+
+                const popupInteraktif =
+                    opsi.showCancelButton === true ||
+                    opsi.showDenyButton === true ||
+                    opsi.showConfirmButton === false ||
+                    Boolean(opsi.input) ||
+                    Boolean(opsi.imageUrl) ||
+                    opsi.allowOutsideClick === false ||
+                    opsi.allowEscapeKey === false;
+                const timerSudahDitentukan = Object.prototype.hasOwnProperty.call(opsi, 'timer');
+
+                if (popupInteraktif || timerSudahDitentukan) {
+                    return sweetAlertAsli(opsi, ...argumen);
+                }
+
+                return sweetAlertAsli({
+                    timer: 5000,
+                    timerProgressBar: true,
+                    ...opsi
+                }, ...argumen);
+            };
+        })();
+    </script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>

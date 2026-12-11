@@ -162,6 +162,66 @@ require_once __DIR__ . '/../layouts/header.php';
         namaCustomer: <?= json_encode($pesanan['nama_customer']) ?>,
         noHp: <?= json_encode($pesanan['no_hp']) ?>
     };
+    function oklchKeRgb(value) {
+        return String(value).replace(/oklch\(([^)]*)\)/gi, (match, channelText) => {
+            const parts = channelText.trim().replace(/\s*\/\s*/, ' / ').split(/[\s,]+/);
+            const slashIndex = parts.indexOf('/');
+            const channels = slashIndex === -1 ? parts : parts.slice(0, slashIndex);
+            const alphaValue = slashIndex === -1 ? null : parts[slashIndex + 1];
+
+            if (channels.length < 3) return match;
+
+            const parseChannel = (channel, scale = 1) => {
+                if (!channel || channel.toLowerCase() === 'none') return 0;
+                const number = parseFloat(channel);
+                return Number.isFinite(number)
+                    ? (channel.endsWith('%') ? number / 100 : number / scale)
+                    : 0;
+            };
+
+            const lightness = parseChannel(channels[0]);
+            const chroma = parseChannel(channels[1]);
+            const hueText = channels[2].toLowerCase();
+            let hue = parseFloat(hueText);
+
+            if (!Number.isFinite(hue)) return match;
+            if (hueText.endsWith('turn')) hue *= 360;
+            else if (hueText.endsWith('rad')) hue = hue * 180 / Math.PI;
+            else if (hueText.endsWith('grad')) hue *= 0.9;
+
+            const radians = hue * Math.PI / 180;
+            const a = chroma * Math.cos(radians);
+            const b = chroma * Math.sin(radians);
+            const lRoot = lightness + 0.3963377774 * a + 0.2158037573 * b;
+            const mRoot = lightness - 0.1055613458 * a - 0.0638541728 * b;
+            const sRoot = lightness - 0.0894841775 * a - 1.291485548 * b;
+            const l = lRoot ** 3;
+            const m = mRoot ** 3;
+            const s = sRoot ** 3;
+
+            const toSrgb = channel => {
+                const clipped = Math.min(1, Math.max(0, channel));
+                const encoded = clipped <= 0.0031308
+                    ? 12.92 * clipped
+                    : 1.055 * (clipped ** (1 / 2.4)) - 0.055;
+                return Math.round(encoded * 255);
+            };
+
+            const red = toSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+            const green = toSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+            const blue = toSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+
+            if (alphaValue === null || alphaValue === undefined) {
+                return `rgb(${red}, ${green}, ${blue})`;
+            }
+
+            const alpha = alphaValue.endsWith('%')
+                ? Math.min(1, Math.max(0, parseFloat(alphaValue) / 100))
+                : Math.min(1, Math.max(0, parseFloat(alphaValue)));
+            return `rgba(${red}, ${green}, ${blue}, ${Number.isFinite(alpha) ? alpha : 1})`;
+        });
+    }
+
     async function unduhInvoiceGambar(tampilkanPesanSukses = true) {
         const tombol = document.querySelector('[onclick="unduhInvoiceGambar()"]');
         const invoice = document.getElementById('invoice-capture');
@@ -246,9 +306,7 @@ require_once __DIR__ . '/../layouts/header.php';
                 Swal.fire({
                     icon: 'success',
                     title: 'Invoice diunduh',
-                    text: 'File PNG invoice berhasil dibuat.',
-                    timer: 1800,
-                    showConfirmButton: false
+                    text: 'File PNG invoice berhasil dibuat.'
                 });
             }
 
