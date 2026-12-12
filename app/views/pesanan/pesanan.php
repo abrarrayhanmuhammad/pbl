@@ -3,17 +3,17 @@ $page_title = 'Kelola Daftar Pesanan - KickDropShoe';
 $current_page = 'pesanan';
 require_once __DIR__ . '/../layouts/header.php';
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php
         $header_title = 'Kelola Daftar Pesanan';
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
         <!-- Desktop: Split Master-Detail layout (100% Persis Desktop Asli) | Mobile: List View -->
-        <div class="p-4 lg:p-8 flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-81px)] lg:overflow-hidden pb-36 lg:pb-8">
+        <div class="app-page-content p-4 lg:p-8 flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-81px)] lg:overflow-hidden pb-36 lg:pb-8">
             <!-- Left Panel: Daftar Pesanan -->
             <div class="w-full lg:w-[380px] flex flex-col gap-4 shrink-0 lg:h-full lg:overflow-hidden">
                 <form id="order-filter-form" method="GET" action="/pesanan" class="space-y-3 shrink-0">

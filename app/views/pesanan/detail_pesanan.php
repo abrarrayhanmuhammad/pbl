@@ -1,30 +1,35 @@
 <?php
 $page_title = 'Detail Pesanan ' . $pesanan['kode_pesanan'] . ' - KickDropShoe';
 $current_page = 'detail_pesanan';
+$detailSemuaFotoAfter = !empty($detailBarang) && array_reduce(
+    $detailBarang,
+    static fn(bool $lengkap, array $item): bool => $lengkap && !empty($item['foto_sesudah']),
+    true
+);
 require_once __DIR__ . '/../layouts/header.php';
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php
         $header_title = 'Detail Pesanan ' . htmlspecialchars($pesanan['kode_pesanan']);
         $header_subtitle = htmlspecialchars($pesanan['nama_customer']) . ' • ' . htmlspecialchars($pesanan['no_hp']);
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
-        <div class="p-4 md:p-8 max-w-5xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
+        <div class="app-page-content p-4 md:p-8 max-w-5xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
             <!-- Navigation Back & Quick Action Buttons -->
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <a href="/pesanan" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition shadow-sm">
                     <i class="fas fa-arrow-left"></i> Kembali ke Daftar Pesanan
                 </a>
                 <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                    <a href="/pesanan/edit?id=<?= htmlspecialchars($pesanan['id_pesanan']) ?>" id="detail-edit-link" class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl text-xs font-extrabold transition flex items-center gap-2">
-                        <i class="fas fa-edit"></i> Edit Pesanan
-                    </a>
                     <a href="/pesanan/aktivitas?id=<?= htmlspecialchars($pesanan['id_pesanan']) ?>" id="aktivitas-link" class="px-4 py-2 bg-yellow-50 hover:bg-yellow-100 text-yellow-600 rounded-xl text-xs font-extrabold transition flex items-center gap-2">
                         <i class="fas fa-edit"></i> Aktivitas Pesanan
+                    </a>
+                     <a href="/pesanan/edit?id=<?= htmlspecialchars($pesanan['id_pesanan']) ?>" id="detail-edit-link" class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl text-xs font-extrabold transition flex items-center gap-2">
+                        <i class="fas fa-edit"></i> Edit Pesanan
                     </a>
                     <?php if ($user_role === 'superadmin'): ?>
                         <?php
@@ -230,7 +235,7 @@ require_once __DIR__ . '/../layouts/header.php';
                     </div>
                 </div>
 
-                <button id="btn-kirim-dokumentasi" type="button" class="px-4 py-2 bg-brand-yellow text-slate-900 rounded-xl text-xs font-bold flex items-center gap-2" onclick="kirimDokumentasi()">
+                <button id="btn-kirim-dokumentasi" type="button" <?= $detailSemuaFotoAfter ? '' : 'disabled' ?> class="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 <?= $detailSemuaFotoAfter ? 'bg-brand-yellow text-slate-900 cursor-pointer' : 'bg-slate-200 text-slate-400 cursor-not-allowed' ?>" onclick="kirimDokumentasi()">
                     <i class="fas fa-paper-plane"></i> Kirim Foto After
                 </button>
             </div>
@@ -374,6 +379,21 @@ require_once __DIR__ . '/../layouts/header.php';
                 }, $detailBarang), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>
     };
 
+    function sinkronkanTombolDokumentasi() {
+        const tombol = document.getElementById('btn-kirim-dokumentasi');
+        if (!tombol) return;
+
+        const siap = dataDokumentasi.barang.length > 0 &&
+            dataDokumentasi.barang.every(item => item.foto_sesudah);
+        tombol.disabled = !siap;
+        tombol.classList.toggle('bg-brand-yellow', siap);
+        tombol.classList.toggle('text-slate-900', siap);
+        tombol.classList.toggle('cursor-pointer', siap);
+        tombol.classList.toggle('bg-slate-200', !siap);
+        tombol.classList.toggle('text-slate-400', !siap);
+        tombol.classList.toggle('cursor-not-allowed', !siap);
+    }
+
     document.addEventListener('click', function(event) {
         const button = event.target.closest('[data-detail-photo-action]');
         if (!button) return;
@@ -444,6 +464,7 @@ require_once __DIR__ . '/../layouts/header.php';
                 } else {
                     const item = dataDokumentasi.barang.find(row => String(row.id_detail_pesanan) === String(card.dataset.detailId));
                     if (item) item.foto_sesudah = result.path;
+                    sinkronkanTombolDokumentasi();
                 }
 
                 Swal.fire({ icon: 'success', title: 'Foto diperbarui', text: result.message });
@@ -551,5 +572,7 @@ require_once __DIR__ . '/../layouts/header.php';
             confirmButtonColor: '#16a34a'
         });
     }
+
+    sinkronkanTombolDokumentasi();
 </script>
 <?php require_once __DIR__ . '/../layouts/footer.php'; ?>

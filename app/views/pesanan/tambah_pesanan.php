@@ -3,10 +3,10 @@ $page_title = 'Tambah Pesanan Baru - KickDropShoe';
 $current_page = 'tambah_pesanan';
 require_once __DIR__ . '/../layouts/header.php';
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto relative pb-28">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto relative pb-36">
         <header class="bg-white border-b border-slate-200 px-4 md:px-8 py-4 md:py-5 flex justify-between items-center sticky top-0 z-20">
             <div class="flex items-center gap-3">
                 <!-- Mobile Hamburger Button -->
@@ -113,7 +113,7 @@ require_once __DIR__ . '/../layouts/header.php';
                 </button>
             </div>
 
-            <div class="fixed bottom-0 right-0 w-full lg:w-[calc(100%-280px)] bg-white border-t border-slate-200 px-4 md:px-8 py-3.5 md:py-4 flex flex-col sm:flex-row justify-between items-center gap-3 z-30 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
+            <div class="fixed bottom-0 right-0 w-full lg:w-[calc(100%-280px)] bg-white border-t border-slate-200 px-4 md:px-8 py-3.5 md:py-4 flex flex-col sm:flex-row justify-between items-center gap-3 z-30 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]" style="padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));">
                 <div class="w-full sm:w-auto flex justify-between sm:block">
                     <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Total Tagihan Keseluruhan</p>
                     <h3 class="text-2xl md:text-3xl font-black text-slate-900 grand-total-val">Rp 0</h3>

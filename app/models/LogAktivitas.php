@@ -107,7 +107,26 @@ class LogAktivitas
         ]);
     }
     
-    public function getAllLogsById(int $limit, int $id): array
+    public function countLogsByPesananId(int $id): int
+    {
+        $sql = '
+            SELECT COUNT(*)
+            FROM log_aktivitas
+            INNER JOIN pesanan
+                ON log_aktivitas.referensi = pesanan.kode_pesanan
+            WHERE log_aktivitas.kategori = :kategori
+                AND pesanan.id_pesanan = :id
+        ';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->bindValue(':kategori', 'Pesanan', PDO::PARAM_STR);
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function getAllLogsById(int $limit, int $id, int $offset = 0): array
     {
         $sql = '
         SELECT
@@ -129,13 +148,14 @@ class LogAktivitas
         WHERE log_aktivitas.kategori = :kategori
             AND pesanan.id_pesanan = :id
         ORDER BY log_aktivitas.created_at DESC
-        LIMIT :limit
+        LIMIT :limit OFFSET :offset
     ';
 
         $stmt = $this->db->prepare($sql);
         $stmt->bindValue(':kategori', 'Pesanan', PDO::PARAM_STR);
         $stmt->bindValue(':id', $id, PDO::PARAM_INT);
         $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
