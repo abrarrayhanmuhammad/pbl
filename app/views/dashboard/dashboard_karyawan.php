@@ -3,17 +3,17 @@ $page_title = 'Dashboard Operasional - KickDropShoe';
 $current_page = 'dashboard';
 require_once __DIR__ . '/../layouts/header.php';
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
     
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php 
         $header_title = 'Dashboard Operasional';
         require_once __DIR__ . '/../layouts/topbar.php'; 
         ?>
 
         <!-- Container utama dengan responsif mobile padding dan desktop p-8 -->
-        <div class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-4 sm:space-y-6 pb-36 lg:pb-8">
+        <div class="app-page-content p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-4 sm:space-y-6 pb-36 lg:pb-8">
             
             <!-- Mobile Quick Actions (Clean Tokopedia / Blibli Style) -->
             <div class="grid grid-cols-2 gap-3 lg:hidden">

@@ -90,6 +90,17 @@ $body_class = $body_class ?? 'font-sans antialiased bg-brand-slateBg';
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .app-viewport { height: 100vh; height: 100dvh; }
+        .app-main-scroll { min-height: 0; overscroll-behavior-y: contain; }
+        .app-page-content { padding-bottom: calc(12rem + env(safe-area-inset-bottom, 0px)) !important; }
+        @media (min-width: 1024px) {
+            .app-page-content { padding-bottom: 2rem !important; }
+        }
+        @media print {
+            .app-viewport { height: auto !important; overflow: visible !important; }
+            .app-main-scroll { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+            .app-page-content { padding-bottom: 0 !important; }
+        }
     </style>
 </head>
 <body class="<?= htmlspecialchars($body_class) ?>">

@@ -33,17 +33,17 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
 }, $logs ?? []);
 
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php
         $header_title = 'Aktivitas Pesanan' . (!empty($system_logs[0]['kodePesanan']) ? ' ' . $system_logs[0]['kodePesanan'] : '');
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
 
-        <div class="p-4 sm:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
+        <div class="app-page-content p-4 sm:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
             <!-- Header Ringkasan & Filter -->
             <div>
                 <a href="/pesanan" onclick="if (window.matchMedia('(max-width: 1023px)').matches && window.history.length > 1) { window.history.back(); return false; }" class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-slate-900">
@@ -57,7 +57,7 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                         <p class="text-xs text-slate-500 font-medium">Catatan rekam jejak aktivitas staf.</p>
                     </div>
                     <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold border border-slate-200">
-                        Total <?= count($system_logs) ?> Entri Tercatat
+                        Total <?= (int) $totalLogs ?> Entri Tercatat
                     </span>
                 </div>
             </div>
@@ -110,6 +110,31 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                         </tbody>
                     </table>
                 </div>
+                <?php if ($totalLogs > 0): ?>
+                    <?php
+                    $dari = ($currentPage - 1) * $perPage + 1;
+                    $sampai = $dari + count($system_logs) - 1;
+                    $queryDasar = ['id' => (int) $id];
+                    ?>
+                    <div class="flex flex-col sm:flex-row justify-between items-center gap-3 px-6 py-4 border-t border-slate-100 text-xs font-medium text-slate-400">
+                        <span>
+                            Menampilkan <b class="text-slate-800"><?= $dari ?></b> -
+                            <b class="text-slate-800"><?= $sampai ?></b> dari
+                            <b class="text-slate-800"><?= (int) $totalLogs ?></b> entri
+                        </span>
+                        <div class="flex gap-1.5">
+                            <?php if ($currentPage > 1): ?>
+                                <a href="?<?= http_build_query($queryDasar + ['page' => $currentPage - 1]) ?>" aria-label="Halaman sebelumnya" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200"><i class="fas fa-chevron-left text-[10px]"></i></a>
+                            <?php endif; ?>
+                            <?php for ($i = max(1, $currentPage - 2); $i <= min($totalPages, $currentPage + 2); $i++): ?>
+                                <a href="?<?= http_build_query($queryDasar + ['page' => $i]) ?>" aria-label="Halaman <?= $i ?>" <?= $i === $currentPage ? 'aria-current="page"' : '' ?> class="w-9 h-9 flex items-center justify-center rounded-xl font-bold <?= $i === $currentPage ? 'bg-brand-darkCard text-brand-yellow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' ?>"><?= $i ?></a>
+                            <?php endfor; ?>
+                            <?php if ($currentPage < $totalPages): ?>
+                                <a href="?<?= http_build_query($queryDasar + ['page' => $currentPage + 1]) ?>" aria-label="Halaman berikutnya" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200"><i class="fas fa-chevron-right text-[10px]"></i></a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </main>

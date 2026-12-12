@@ -2493,7 +2493,14 @@ class PesananController
             exit;
         }
 
-        $logs = $this->logModel->getAllLogsById(10, $id);
+        $perPage = 10;
+        $totalLogs = $this->logModel->countLogsByPesananId($id);
+        $totalPages = max(1, (int) ceil($totalLogs / $perPage));
+        $currentPage = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, [
+            'options' => ['default' => 1, 'min_range' => 1],
+        ]);
+        $currentPage = min($currentPage, $totalPages);
+        $logs = $this->logModel->getAllLogsById($perPage, $id, ($currentPage - 1) * $perPage);
 
         require_once __DIR__ . '/../views/pesanan/aktivitas_pesanan.php';
     }

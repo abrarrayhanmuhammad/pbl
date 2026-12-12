@@ -6,11 +6,11 @@ $body_class = 'font-sans antialiased bg-brand-slateBg print:bg-white';
 require_once __DIR__ . '/../layouts/header.php';
 ?>
 
-<div class="flex h-screen overflow-hidden">
+<div class="app-viewport flex overflow-hidden">
     <!-- Sidebar (Hilang hanya saat dicetak) -->
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto print:overflow-visible">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto print:overflow-visible">
         <!-- Header (Hilang hanya saat dicetak) -->
         <?php
         $header_title = 'Invoice';
@@ -18,16 +18,16 @@ require_once __DIR__ . '/../layouts/header.php';
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
-        <div class="p-4 md:p-8 flex flex-col items-center gap-6 print:p-0">
+        <div class="app-page-content p-4 md:p-8 flex flex-col items-center gap-6 print:p-0">
             <!-- Tombol Aksi (Hilang hanya saat dicetak) -->
             <div class="w-full max-w-4xl flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 print:hidden">
-                <a href="/pesanan" class="w-full sm:w-auto justify-center px-5 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl text-sm font-bold transition flex items-center gap-2 shadow-sm">
+                <a href="/pesanan" onclick="if (window.matchMedia('(max-width: 1023px)').matches && window.history.length > 1) { window.history.back(); return false; }" class="w-full sm:w-auto justify-center px-5 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl text-sm font-bold transition flex items-center gap-2 shadow-sm">
                     <i class="fas fa-arrow-left"></i>
-                    Kembali ke Daftar Pesanan
+                    Kembali
                 </a>
 
                 <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
-                    <button type="button" onclick="window.print()" class="justify-center px-3 md:px-4 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl text-xs md:text-sm font-bold transition flex items-center gap-2 shadow-sm">
+                    <button type="button" onclick="unduhInvoicePdf()" class="justify-center px-3 md:px-4 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl text-xs md:text-sm font-bold transition flex items-center gap-2 shadow-sm">
                         <i class="fas fa-file-pdf"></i>
                         Unduh PDF
                     </button>
@@ -153,6 +153,7 @@ require_once __DIR__ . '/../layouts/header.php';
     </main>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 
 <script>
@@ -221,53 +222,84 @@ require_once __DIR__ . '/../layouts/header.php';
         });
     }
 
+    async function buatCanvasInvoice() {
+        const invoice = document.getElementById('invoice-capture');
+        await document.fonts.ready;
+
+        await Promise.all(Array.from(invoice.querySelectorAll('img')).map(img => {
+            if (img.complete) return Promise.resolve();
+            return new Promise(resolve => {
+                img.onload = resolve;
+                img.onerror = resolve;
+            });
+        }));
+
+        const lebar = Math.max(invoice.scrollWidth, 800);
+        return html2canvas(invoice, {
+            scale: 2,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            logging: false,
+            width: lebar,
+            height: invoice.scrollHeight,
+            windowWidth: lebar,
+            windowHeight: invoice.scrollHeight,
+            onclone: clonedDocument => {
+                const clonedInvoice = clonedDocument.getElementById('invoice-capture');
+                clonedInvoice.style.width = lebar + 'px';
+                clonedInvoice.style.maxWidth = 'none';
+                clonedInvoice.style.height = 'auto';
+                clonedInvoice.style.overflow = 'visible';
+                clonedInvoice.querySelectorAll('.overflow-x-auto').forEach(element => {
+                    element.style.overflow = 'visible';
+                });
+            }
+        });
+    }
+
+    async function unduhInvoicePdf() {
+        const tombol = document.querySelector('[onclick="unduhInvoicePdf()"]');
+        try {
+            tombol.disabled = true;
+            tombol.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Membuat PDF...';
+
+            if (!window.jspdf?.jsPDF) throw new Error('Pustaka PDF tidak tersedia.');
+            const canvas = await buatCanvasInvoice();
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+            const margin = 10;
+            const pageWidth = pdf.internal.pageSize.getWidth();
+            const pageHeight = pdf.internal.pageSize.getHeight();
+            const contentWidth = pageWidth - margin * 2;
+            const contentHeight = pageHeight - margin * 2;
+            const imageHeight = canvas.height * contentWidth / canvas.width;
+            const image = canvas.toDataURL('image/jpeg', 0.92);
+            const pageCount = Math.ceil(imageHeight / contentHeight);
+
+            for (let page = 0; page < pageCount; page++) {
+                if (page > 0) pdf.addPage();
+                pdf.addImage(image, 'JPEG', margin, margin - page * contentHeight, contentWidth, imageHeight);
+            }
+
+            pdf.save('Invoice-<?= htmlspecialchars($pesanan['kode_pesanan'], ENT_QUOTES, 'UTF-8') ?>-KickDropShoe.pdf');
+            Swal.fire({ icon: 'success', title: 'Invoice diunduh', text: 'File PDF invoice berhasil dibuat.' });
+        } catch (error) {
+            console.error('Gagal membuat PDF invoice:', error);
+            Swal.fire({ icon: 'error', title: 'PDF gagal dibuat', text: 'PDF invoice belum berhasil dibuat. Silakan coba kembali.' });
+        } finally {
+            tombol.disabled = false;
+            tombol.innerHTML = '<i class="fas fa-file-pdf"></i> Unduh PDF';
+        }
+    }
+
     async function unduhInvoiceGambar(tampilkanPesanSukses = true) {
         const tombol = document.querySelector('[onclick="unduhInvoiceGambar()"]');
-        const invoice = document.getElementById('invoice-capture');
 
         try {
             tombol.disabled = true;
             tombol.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Membuat Gambar...';
 
-            await document.fonts.ready;
-
-            const gambar = invoice.querySelectorAll('img');
-
-            await Promise.all(
-                Array.from(gambar).map(img => {
-                    if (img.complete) return Promise.resolve();
-
-                    return new Promise(resolve => {
-                        img.onload = resolve;
-                        img.onerror = resolve;
-                    });
-                })
-            );
-
-            const lebar = Math.max(invoice.scrollWidth, 800);
-
-            const canvas = await html2canvas(invoice, {
-                scale: 2,
-                backgroundColor: '#ffffff',
-                useCORS: true,
-                logging: false,
-                width: lebar,
-                height: invoice.scrollHeight,
-                windowWidth: lebar,
-                windowHeight: invoice.scrollHeight,
-                onclone: clonedDocument => {
-                    const clonedInvoice = clonedDocument.getElementById('invoice-capture');
-
-                    clonedInvoice.style.width = lebar + 'px';
-                    clonedInvoice.style.maxWidth = 'none';
-                    clonedInvoice.style.height = 'auto';
-                    clonedInvoice.style.overflow = 'visible';
-
-                    clonedInvoice.querySelectorAll('.overflow-x-auto').forEach(element => {
-                        element.style.overflow = 'visible';
-                    });
-                }
-            });
+            const canvas = await buatCanvasInvoice();
 
             const link = document.createElement('a');
             link.download = 'Invoice-<?= htmlspecialchars($pesanan['kode_pesanan'], ENT_QUOTES, 'UTF-8') ?>-' + Date.now() + '-KickDropShoe.png';

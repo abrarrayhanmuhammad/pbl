@@ -11,7 +11,7 @@ $is_print_hidden = !empty($is_invoice) ? 'print:hidden' : '';
 <div id="sidebar-backdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-30 hidden lg:hidden transition-opacity"></div>
 
 <!-- Sidebar Navigation -->
-<aside id="main-sidebar" class="fixed lg:static top-0 left-0 w-[280px] bg-brand-navy text-slate-300 flex flex-col justify-between shadow-2xl lg:shadow-xl shrink-0 z-40 h-screen transition-transform duration-300 -translate-x-full lg:translate-x-0 <?= $is_print_hidden ?>">
+<aside id="main-sidebar" class="app-viewport fixed lg:static top-0 left-0 w-[280px] bg-brand-navy text-slate-300 flex flex-col justify-between shadow-2xl lg:shadow-xl shrink-0 z-40 transition-transform duration-300 -translate-x-full lg:translate-x-0 <?= $is_print_hidden ?>">
     <div class="overflow-y-auto">
         <!-- Brand Header with Close Button on Mobile -->
         <div class="p-6 border-b border-slate-800/60 flex items-center justify-between">
@@ -135,7 +135,7 @@ $is_print_hidden = !empty($is_invoice) ? 'print:hidden' : '';
 
 <?php if ($current_page !== 'tambah_pesanan' && $current_page !== 'edit_pesanan'): ?>
 <!-- Mobile Bottom Navigation Bar (Modern Gojek / Duolingo Hybrid Style) -->
-<nav class="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200/90 z-30 px-3 pt-2 pb-3.5 flex items-center justify-between shadow-[0_-4px_25px_rgba(0,0,0,0.05)] <?= $is_print_hidden ?>">
+<nav class="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200/90 z-30 px-3 pt-2 pb-3.5 flex items-center justify-between shadow-[0_-4px_25px_rgba(0,0,0,0.05)] <?= $is_print_hidden ?>" style="padding-bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px));">
     
     <!-- 1. Beranda -->
     <a href="/dashboard" class="flex flex-col items-center justify-center flex-1 py-1 relative active:scale-90 transition-all <?= $current_page === 'dashboard' ? 'text-slate-900 font-black' : 'text-slate-400 hover:text-slate-600 font-semibold' ?>">

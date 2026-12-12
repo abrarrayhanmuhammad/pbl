@@ -17,16 +17,16 @@ $roleLama = $oldInput['role'] ?? 'karyawan';
 $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8');
 ?>
 
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php
         $header_title = 'Kelola Karyawan';
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
-        <div class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
+        <div class="app-page-content p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
 
             <!-- RINGKASAN METRIK -->
             <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-6">
