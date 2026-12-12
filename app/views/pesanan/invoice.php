@@ -224,6 +224,10 @@ require_once __DIR__ . '/../layouts/header.php';
 
     async function buatCanvasInvoice() {
         const invoice = document.getElementById('invoice-capture');
+        if (typeof window.html2canvas !== 'function') {
+            throw new Error('Pustaka gambar invoice tidak termuat. Periksa koneksi internet lalu muat ulang halaman.');
+        }
+
         await document.fonts.ready;
 
         await Promise.all(Array.from(invoice.querySelectorAll('img')).map(img => {
@@ -246,6 +250,21 @@ require_once __DIR__ . '/../layouts/header.php';
             windowHeight: invoice.scrollHeight,
             onclone: clonedDocument => {
                 const clonedInvoice = clonedDocument.getElementById('invoice-capture');
+
+                // html2canvas belum dapat membaca nilai warna oklch dari CSS Tailwind.
+                // Ubah warna hasil komputasi pada salinan dokumen sebelum dirender.
+                const elements = [clonedInvoice, ...clonedInvoice.querySelectorAll('*')];
+                elements.forEach(element => {
+                    const computedStyle = clonedDocument.defaultView.getComputedStyle(element);
+                    for (let index = 0; index < computedStyle.length; index++) {
+                        const property = computedStyle.item(index);
+                        const value = computedStyle.getPropertyValue(property);
+                        if (/oklch\(/i.test(value)) {
+                            element.style.setProperty(property, oklchKeRgb(value));
+                        }
+                    }
+                });
+
                 clonedInvoice.style.width = lebar + 'px';
                 clonedInvoice.style.maxWidth = 'none';
                 clonedInvoice.style.height = 'auto';
