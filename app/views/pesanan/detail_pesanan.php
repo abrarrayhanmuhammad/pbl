@@ -148,7 +148,8 @@ require_once __DIR__ . '/../layouts/header.php';
                                     </p>
 
                                     <?php foreach ($item['treatments'] as $treat): ?>
-                                        <p class="leading-relaxed break-words">
+                                        <?php $treatmentCepat = in_array(mb_strtolower(trim((string) ($treat['nama_treatment'] ?? ''))), ['express', 'prioritas'], true); ?>
+                                        <p class="leading-relaxed break-words <?= $treatmentCepat ? 'font-extrabold text-slate-800' : '' ?>">
                                             <?= htmlspecialchars($treat['nama_treatment']) ?> (<?= htmlspecialchars(number_format(($treat['harga'] ?? 0), 0, ',', '.')); ?>)
                                         </p>
                                     <?php endforeach; ?>
