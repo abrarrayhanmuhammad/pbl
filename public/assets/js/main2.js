@@ -2054,11 +2054,16 @@ function initMasterDetailOrders() {
             }
 
             (item.treatments || []).forEach(function (treatment) {
+                const treatmentName = String(treatment.nama_treatment || '');
+                const isPriorityService = ['express', 'prioritas'].includes(
+                    treatmentName.trim().toLowerCase()
+                );
+
                 serviceList.appendChild(
                     buatElemen(
                         'p',
-                        '',
-                        treatment.nama_treatment + ' (' + rupiah(treatment.harga) + ')'
+                        isPriorityService ? 'font-extrabold text-slate-800' : '',
+                        treatmentName + ' (' + rupiah(treatment.harga) + ')'
                     )
                 );
             });
