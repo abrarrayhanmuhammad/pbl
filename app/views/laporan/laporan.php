@@ -34,16 +34,16 @@ function metodeStyle(string $metode): array
     return ['icon' => 'fa-wallet', 'bg' => 'bg-slate-50', 'text' => 'text-slate-600', 'label' => ucwords($metode)];
 }
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php
         $header_title = 'Laporan & Keuangan';
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
-        <div class="p-4 md:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
+        <div class="app-page-content p-4 md:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
 
             <!-- ============ FILTER TANGGAL ============ -->
             <form method="GET" action="/laporan"

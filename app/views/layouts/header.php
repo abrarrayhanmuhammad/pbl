@@ -33,6 +33,37 @@ $body_class = $body_class ?? 'font-sans antialiased bg-brand-slateBg';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="/assets/js/tailwind.js"></script>
     <script src="/assets/js/sweet.js"></script>
+    <script>
+        (() => {
+            const sweetAlertAsli = Swal.fire.bind(Swal);
+
+            Swal.fire = function (opsi, ...argumen) {
+                if (!opsi || typeof opsi !== 'object' || Array.isArray(opsi)) {
+                    return sweetAlertAsli(opsi, ...argumen);
+                }
+
+                const popupInteraktif =
+                    opsi.showCancelButton === true ||
+                    opsi.showDenyButton === true ||
+                    opsi.showConfirmButton === false ||
+                    Boolean(opsi.input) ||
+                    Boolean(opsi.imageUrl) ||
+                    opsi.allowOutsideClick === false ||
+                    opsi.allowEscapeKey === false;
+                const timerSudahDitentukan = Object.prototype.hasOwnProperty.call(opsi, 'timer');
+
+                if (popupInteraktif || timerSudahDitentukan) {
+                    return sweetAlertAsli(opsi, ...argumen);
+                }
+
+                return sweetAlertAsli({
+                    timer: 5000,
+                    timerProgressBar: true,
+                    ...opsi
+                }, ...argumen);
+            };
+        })();
+    </script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script>
@@ -59,6 +90,17 @@ $body_class = $body_class ?? 'font-sans antialiased bg-brand-slateBg';
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .app-viewport { height: 100vh; height: 100dvh; }
+        .app-main-scroll { min-height: 0; overscroll-behavior-y: contain; }
+        .app-page-content { padding-bottom: calc(12rem + env(safe-area-inset-bottom, 0px)) !important; }
+        @media (min-width: 1024px) {
+            .app-page-content { padding-bottom: 2rem !important; }
+        }
+        @media print {
+            .app-viewport { height: auto !important; overflow: visible !important; }
+            .app-main-scroll { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+            .app-page-content { padding-bottom: 0 !important; }
+        }
     </style>
 </head>
 <body class="<?= htmlspecialchars($body_class) ?>">

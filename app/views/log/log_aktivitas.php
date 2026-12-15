@@ -36,16 +36,16 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
 }, $logs ?? []);
 
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php
         $header_title = 'Log Aktivitas Sistem';
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
-        <div class="p-4 sm:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
+        <div class="app-page-content p-4 sm:p-8 max-w-7xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
             <!-- Header Ringkasan & Filter -->
             <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">

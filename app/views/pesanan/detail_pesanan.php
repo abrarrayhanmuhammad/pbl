@@ -1,30 +1,35 @@
 <?php
 $page_title = 'Detail Pesanan ' . $pesanan['kode_pesanan'] . ' - KickDropShoe';
 $current_page = 'detail_pesanan';
+$detailSemuaFotoAfter = !empty($detailBarang) && array_reduce(
+    $detailBarang,
+    static fn(bool $lengkap, array $item): bool => $lengkap && !empty($item['foto_sesudah']),
+    true
+);
 require_once __DIR__ . '/../layouts/header.php';
 ?>
-<div class="flex h-screen overflow-hidden bg-brand-slateBg">
+<div class="app-viewport flex overflow-hidden bg-brand-slateBg">
     <?php require_once __DIR__ . '/../layouts/sidebar.php'; ?>
 
-    <main class="flex-1 flex flex-col h-full overflow-y-auto">
+    <main class="app-main-scroll flex-1 flex flex-col h-full overflow-y-auto">
         <?php
         $header_title = 'Detail Pesanan ' . htmlspecialchars($pesanan['kode_pesanan']);
         $header_subtitle = htmlspecialchars($pesanan['nama_customer']) . ' • ' . htmlspecialchars($pesanan['no_hp']);
         require_once __DIR__ . '/../layouts/topbar.php';
         ?>
 
-        <div class="p-4 md:p-8 max-w-5xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
+        <div class="app-page-content p-4 md:p-8 max-w-5xl mx-auto w-full space-y-6 pb-36 lg:pb-8">
             <!-- Navigation Back & Quick Action Buttons -->
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <a href="/pesanan" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition shadow-sm">
                     <i class="fas fa-arrow-left"></i> Kembali ke Daftar Pesanan
                 </a>
                 <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                    <a href="/pesanan/edit?id=<?= htmlspecialchars($pesanan['id_pesanan']) ?>" id="detail-edit-link" class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl text-xs font-extrabold transition flex items-center gap-2">
-                        <i class="fas fa-edit"></i> Edit Pesanan
-                    </a>
                     <a href="/pesanan/aktivitas?id=<?= htmlspecialchars($pesanan['id_pesanan']) ?>" id="aktivitas-link" class="px-4 py-2 bg-yellow-50 hover:bg-yellow-100 text-yellow-600 rounded-xl text-xs font-extrabold transition flex items-center gap-2">
                         <i class="fas fa-edit"></i> Aktivitas Pesanan
+                    </a>
+                     <a href="/pesanan/edit?id=<?= htmlspecialchars($pesanan['id_pesanan']) ?>" id="detail-edit-link" class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl text-xs font-extrabold transition flex items-center gap-2">
+                        <i class="fas fa-edit"></i> Edit Pesanan
                     </a>
                     <?php if ($user_role === 'superadmin'): ?>
                         <?php
@@ -116,7 +121,7 @@ require_once __DIR__ . '/../layouts/header.php';
                     <?php foreach ($detailBarang as $item): ?>
                         <div class="p-3 sm:p-4 border border-slate-200 rounded-2xl flex items-center gap-3 sm:gap-4 bg-white hover:border-slate-300 transition">
 
-                            <div class="w-14 h-14 sm:w-16 sm:h-16 shrink-0 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 border border-slate-200 overflow-hidden">
+                            <div data-item-before-thumb="<?= (int) $item['id_detail_pesanan'] ?>" class="w-14 h-14 sm:w-16 sm:h-16 shrink-0 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 border border-slate-200 overflow-hidden">
                                 <?php if (!empty($item['foto_before'])): ?>
                                     <img src="/<?= htmlspecialchars($item['foto_before']) ?>" alt="Foto barang" loading="lazy" decoding="async" class="w-full h-full object-cover">
                                 <?php else: ?>
@@ -143,7 +148,8 @@ require_once __DIR__ . '/../layouts/header.php';
                                     </p>
 
                                     <?php foreach ($item['treatments'] as $treat): ?>
-                                        <p class="leading-relaxed break-words">
+                                        <?php $treatmentCepat = in_array(mb_strtolower(trim((string) ($treat['nama_treatment'] ?? ''))), ['express', 'prioritas'], true); ?>
+                                        <p class="leading-relaxed break-words <?= $treatmentCepat ? 'font-extrabold text-slate-800' : '' ?>">
                                             <?= htmlspecialchars($treat['nama_treatment']) ?> (<?= htmlspecialchars(number_format(($treat['harga'] ?? 0), 0, ',', '.')); ?>)
                                         </p>
                                     <?php endforeach; ?>
@@ -166,12 +172,12 @@ require_once __DIR__ . '/../layouts/header.php';
                 <p class="text-xs font-bold text-slate-700 mb-2">Foto Before / Sebelum Dicuci</p>
                 <div class="grid <?= count($detailBarang) === 1 ? 'grid-cols-1' : 'grid-cols-2' ?> gap-6">
                     <?php foreach ($detailBarang as $item): ?>
-                        <div>
+                        <div class="detail-photo-item" data-photo-type="before" data-detail-id="<?= (int) $item['id_detail_pesanan'] ?>" data-order-id="<?= (int) $pesanan['id_pesanan'] ?>">
                             <p class="text-xs font-extrabold text-slate-800 mb-1">
                                 <?= htmlspecialchars($item['nama_barang']) ?>
                             </p>
 
-                            <div class="w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200">
+                            <div data-photo-box class="w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200">
                                 <?php if (!empty($item['foto_before'])): ?>
                                     <img src="/<?= htmlspecialchars($item['foto_before']) ?>" data-photo-zoom="/<?= htmlspecialchars($item['foto_before'], ENT_QUOTES, 'UTF-8') ?>" alt="Foto Before" loading="lazy" decoding="async" class="w-full h-full object-cover cursor-zoom-in">
                                 <?php else: ?>
@@ -180,6 +186,10 @@ require_once __DIR__ . '/../layouts/header.php';
                                     </div>
                                 <?php endif; ?>
                             </div>
+                            <div class="flex gap-2 mt-2">
+                                <button type="button" data-detail-photo-action="gallery" class="flex-1 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold">Pilih Foto</button>
+                                <button type="button" data-detail-photo-action="camera" class="flex-1 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold">Kamera</button>
+                            </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -187,12 +197,12 @@ require_once __DIR__ . '/../layouts/header.php';
                 <p class="text-xs font-bold text-slate-700 mb-2">Foto After / Sesudah Dicuci</p>
                 <div class="grid <?= count($detailBarang) === 1 ? 'grid-cols-1' : 'grid-cols-2' ?> gap-6 mt-6">
                     <?php foreach ($detailBarang as $item): ?>
-                        <div>
+                        <div class="detail-photo-item" data-photo-type="after" data-detail-id="<?= (int) $item['id_detail_pesanan'] ?>" data-order-id="<?= (int) $pesanan['id_pesanan'] ?>">
                             <p class="text-xs font-extrabold text-slate-800 mb-1">
                                 <?= htmlspecialchars($item['nama_barang']) ?>
                             </p>
 
-                            <div class="w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200">
+                            <div data-photo-box class="w-full h-44 bg-slate-200 rounded-2xl overflow-hidden border border-slate-200">
                                 <?php if (!empty($item['foto_sesudah'])): ?>
                                     <img src="/<?= htmlspecialchars($item['foto_sesudah']) ?>" data-photo-zoom="/<?= htmlspecialchars($item['foto_sesudah'], ENT_QUOTES, 'UTF-8') ?>" alt="Foto After" loading="lazy" decoding="async" class="w-full h-full object-cover cursor-zoom-in">
                                 <?php else: ?>
@@ -203,6 +213,10 @@ require_once __DIR__ . '/../layouts/header.php';
                                     </div>
 
                                 <?php endif; ?>
+                            </div>
+                            <div class="flex gap-2 mt-2">
+                                <button type="button" data-detail-photo-action="gallery" class="flex-1 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold">Pilih Foto</button>
+                                <button type="button" data-detail-photo-action="camera" class="flex-1 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold">Kamera</button>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -222,7 +236,7 @@ require_once __DIR__ . '/../layouts/header.php';
                     </div>
                 </div>
 
-                <button id="btn-kirim-dokumentasi" type="button" class="px-4 py-2 bg-brand-yellow text-slate-900 rounded-xl text-xs font-bold flex items-center gap-2" onclick="kirimDokumentasi()">
+                <button id="btn-kirim-dokumentasi" type="button" <?= $detailSemuaFotoAfter ? '' : 'disabled' ?> class="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 <?= $detailSemuaFotoAfter ? 'bg-brand-yellow text-slate-900 cursor-pointer' : 'bg-slate-200 text-slate-400 cursor-not-allowed' ?>" onclick="kirimDokumentasi()">
                     <i class="fas fa-paper-plane"></i> Kirim Foto After
                 </button>
             </div>
@@ -303,9 +317,7 @@ require_once __DIR__ . '/../layouts/header.php';
                 Swal.fire({
                     icon: 'success',
                     title: 'Status diperbarui',
-                    text: result.message || 'Status pesanan berhasil diperbarui.',
-                    timer: 1800,
-                    showConfirmButton: false
+                    text: result.message || 'Status pesanan berhasil diperbarui.'
                 });
             } catch (error) {
                 statusSelect.value = statusSebelumnya;
@@ -361,11 +373,118 @@ require_once __DIR__ . '/../layouts/header.php';
         noHp: <?= json_encode($pesanan['no_hp']) ?>,
         barang: <?= json_encode(array_map(function ($item) {
                     return [
+                        'id_detail_pesanan' => (int) $item['id_detail_pesanan'],
                         'nama_barang' => $item['nama_barang'],
                         'foto_sesudah' => $item['foto_sesudah'] ?? ''
                     ];
                 }, $detailBarang), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>
     };
+
+    function sinkronkanTombolDokumentasi() {
+        const tombol = document.getElementById('btn-kirim-dokumentasi');
+        if (!tombol) return;
+
+        const siap = dataDokumentasi.barang.length > 0 &&
+            dataDokumentasi.barang.every(item => item.foto_sesudah);
+        tombol.disabled = !siap;
+        tombol.classList.toggle('bg-brand-yellow', siap);
+        tombol.classList.toggle('text-slate-900', siap);
+        tombol.classList.toggle('cursor-pointer', siap);
+        tombol.classList.toggle('bg-slate-200', !siap);
+        tombol.classList.toggle('text-slate-400', !siap);
+        tombol.classList.toggle('cursor-not-allowed', !siap);
+    }
+
+    document.addEventListener('click', function(event) {
+        const button = event.target.closest('[data-detail-photo-action]');
+        if (!button) return;
+
+        const card = button.closest('.detail-photo-item');
+        const photoBox = card?.querySelector('[data-photo-box]');
+        if (!card || !photoBox) return;
+
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/jpeg,image/png,image/webp';
+        input.hidden = true;
+        document.body.appendChild(input);
+        input.addEventListener('cancel', () => input.remove(), { once: true });
+        input.addEventListener('change', async function() {
+            const file = input.files?.[0];
+            if (!file) {
+                input.remove();
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                input.remove();
+                Swal.fire({ icon: 'warning', title: 'Foto terlalu besar', text: 'Ukuran foto maksimal 5 MB.' });
+                return;
+            }
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                input.remove();
+                Swal.fire({ icon: 'warning', title: 'Format foto tidak didukung', text: 'Pilih foto berformat JPG, PNG, atau WEBP.' });
+                return;
+            }
+
+            const fotoUpload = await compressPhotoForUpload(file);
+            const formData = new FormData();
+            formData.append('csrf_token', document.getElementById('csrf-data')?.dataset.token || '');
+            formData.append('id_pesanan', card.dataset.orderId);
+            formData.append('id_detail_pesanan', card.dataset.detailId);
+            formData.append('jenis', card.dataset.photoType);
+            formData.append('foto', fotoUpload, fotoUpload.name);
+
+            Swal.fire({ title: 'Mengunggah foto…', allowOutsideClick: false, allowEscapeKey: false, didOpen: () => Swal.showLoading() });
+            try {
+                const response = await fetch('/pesanan/updateFoto', {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message || 'Foto gagal diperbarui.');
+
+                const image = document.createElement('img');
+                image.src = '/' + String(result.path).replace(/^\/+/, '') + '?v=' + Date.now();
+                image.alt = card.dataset.photoType === 'before' ? 'Foto Before' : 'Foto After';
+                image.dataset.photoZoom = image.src;
+                image.className = 'w-full h-full object-cover cursor-zoom-in';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                photoBox.replaceChildren(image);
+
+                if (card.dataset.photoType === 'before') {
+                    const thumbnail = document.querySelector(`[data-item-before-thumb="${card.dataset.detailId}"]`);
+                    if (thumbnail) {
+                        const thumbnailImage = image.cloneNode();
+                        thumbnailImage.removeAttribute('data-photo-zoom');
+                        thumbnailImage.className = 'w-full h-full object-cover';
+                        thumbnail.replaceChildren(thumbnailImage);
+                    }
+                } else {
+                    const item = dataDokumentasi.barang.find(row => String(row.id_detail_pesanan) === String(card.dataset.detailId));
+                    if (item) item.foto_sesudah = result.path;
+                    sinkronkanTombolDokumentasi();
+                }
+
+                Swal.fire({ icon: 'success', title: 'Foto diperbarui', text: result.message });
+            } catch (error) {
+                const message = error.name === 'TypeError'
+                    ? 'Koneksi bermasalah. Periksa jaringan lalu coba lagi.'
+                    : error.message;
+                Swal.fire({ icon: 'error', title: 'Foto belum diperbarui', text: message || 'Silakan coba lagi.' });
+            } finally {
+                input.remove();
+            }
+        }, { once: true });
+
+        if (button.dataset.detailPhotoAction === 'camera') {
+            ambilFotoDariKamera(input, document.body, photoBox);
+        } else {
+            input.click();
+        }
+    });
 
     function buatUrlFoto(foto) {
         if (!foto) return '';
@@ -454,5 +573,7 @@ require_once __DIR__ . '/../layouts/header.php';
             confirmButtonColor: '#16a34a'
         });
     }
+
+    sinkronkanTombolDokumentasi();
 </script>
 <?php require_once __DIR__ . '/../layouts/footer.php'; ?>
