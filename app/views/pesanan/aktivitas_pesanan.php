@@ -73,7 +73,6 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                                 <th class="p-4">Kategori</th>
                                 <th class="p-4">Aksi & Referensi</th>
                                 <th class="p-4">Keterangan</th>
-                                <th class="p-4 pr-6 text-right">IP & Perangkat</th>
                             </tr>
                         </thead>
                         <tbody id="log-tbody" class="divide-y divide-slate-100 font-medium">
@@ -99,12 +98,6 @@ $system_logs = array_map(function ($row) use ($badgeMap, $namaBulan, $roleMap, $
                                         <span class="font-mono text-[10px] text-slate-500 font-semibold"><?= htmlspecialchars($log['ref']) ?></span>
                                     </td>
                                     <td class="p-4 text-slate-600 max-w-xs text-xs"><?= htmlspecialchars($log['desc']) ?></td>
-                                    <td class="p-4 pr-6 text-right">
-                                        <p class="font-mono text-[11px] text-slate-500 font-semibold"><?= htmlspecialchars($log['ip']) ?></p>
-                                        <?php if ($log['device'] !== '-'): ?>
-                                            <p class="text-[10px] text-slate-400 font-medium mt-0.5" title="<?= htmlspecialchars($log['userAgent']) ?>"><?= htmlspecialchars($log['device']) ?></p>
-                                        <?php endif; ?>
-                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
